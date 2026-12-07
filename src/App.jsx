@@ -15,6 +15,7 @@ import { ProductsAdmin } from './pages/admin/ProductsAdmin'
 import { ProductForm } from './pages/admin/ProductForm'
 import { Inventory } from './pages/admin/Inventory'
 import { CatalogGenerator } from './pages/admin/CatalogGenerator'
+import { ImageGenerator } from './pages/admin/ImageGenerator'
 import { OrdersAdmin } from './pages/admin/OrdersAdmin'
 import { OrderDetail } from './pages/admin/OrderDetail'
 import { MyOrders } from './pages/MyOrders'
@@ -111,6 +112,7 @@ function App() {
             <Route path="productos/:id/editar" element={<ProductForm />} />
             <Route path="inventario" element={<Inventory />} />
             <Route path="catalogo" element={<CatalogGenerator />} />
+            <Route path="imagenes" element={<ImageGenerator />} />
             <Route path="pedidos" element={<OrdersAdmin />} />
             <Route path="pedidos/:id" element={<OrderDetail />} />
           </Route>

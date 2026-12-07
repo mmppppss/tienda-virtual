@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import {
   BookOpen,
   Boxes,
+  Image as ImageIcon,
   LayoutDashboard,
   Package,
   Store,
@@ -38,6 +39,7 @@ export function AdminLayout() {
     { to: '/admin/productos', icon: Package, label: 'Productos' },
     { to: '/admin/inventario', icon: Boxes, label: 'Inventario' },
     { to: '/admin/catalogo', icon: BookOpen, label: 'Catálogo PDF' },
+    { to: '/admin/imagenes', icon: ImageIcon, label: 'Imágenes' },
     { to: '/admin/pedidos', icon: ShoppingBag, label: 'Pedidos' },
   ]
 
