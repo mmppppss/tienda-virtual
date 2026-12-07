@@ -20,10 +20,12 @@ import { OrderDetail } from './pages/admin/OrderDetail'
 import { MyOrders } from './pages/MyOrders'
 
 function App() {
+  const basename = import.meta.env.BASE_URL.replace(/\/$/, '')
+
   return (
     <AuthProvider>
       <CartProvider>
-        <BrowserRouter>
+        <BrowserRouter basename={basename}>
         <Routes>
           <Route
             path="/"
