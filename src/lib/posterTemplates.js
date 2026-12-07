@@ -124,6 +124,43 @@ function drawPlaceholder(ctx, x, y, w, h, radius, dark = false) {
   ctx.restore()
 }
 
+function drawPhoto(ctx, image, x, y, w, h, radius = 0, dark = false) {
+  if (!image) {
+    drawPlaceholder(ctx, x, y, w, h, radius, dark)
+    return
+  }
+
+  ctx.save()
+  roundRect(ctx, x, y, w, h, radius)
+  ctx.clip()
+
+  if (typeof ctx.filter === 'string') {
+    ctx.save()
+    ctx.filter = `blur(${Math.round(w * 0.035)}px)`
+    drawCover(ctx, image, x - w * 0.05, y - h * 0.05, w * 1.1, h * 1.1, 0)
+    ctx.restore()
+  } else {
+    drawCover(ctx, image, x, y, w, h, 0)
+  }
+
+  ctx.fillStyle = 'rgba(7, 11, 20, 0.28)'
+  ctx.fillRect(x, y, w, h)
+
+  const scale = Math.min(w / image.naturalWidth, h / image.naturalHeight)
+  const imageWidth = image.naturalWidth * scale
+  const imageHeight = image.naturalHeight * scale
+  const imageX = x + (w - imageWidth) / 2
+  const imageY = y + (h - imageHeight) / 2
+
+  ctx.save()
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.35)'
+  ctx.shadowBlur = w * 0.025
+  ctx.drawImage(image, imageX, imageY, imageWidth, imageHeight)
+  ctx.restore()
+
+  ctx.restore()
+}
+
 function wrapLines(ctx, text, maxWidth, maxLines) {
   const words = String(text || '').trim().split(/\s+/).filter(Boolean)
   if (!words.length) return []
@@ -295,11 +332,7 @@ function drawOferta(ctx, W, H, data) {
   ctx.fill()
   ctx.restore()
 
-  if (data.img) {
-    drawCover(ctx, data.img, pad, top, imgW, imgH, W * 0.033)
-  } else {
-    drawPlaceholder(ctx, pad, top, imgW, imgH, W * 0.033)
-  }
+  drawPhoto(ctx, data.img, pad, top, imgW, imgH, W * 0.033)
 
   drawBadge(ctx, data.badge, pad + W * 0.035, top + W * 0.035, {
     bg: '#facc15',
@@ -370,11 +403,7 @@ function drawMinimal(ctx, W, H, data) {
   ctx.fillStyle = '#d8c9b0'
   ctx.fillRect(x + W * 0.012, y + W * 0.012, size, size)
 
-  if (data.img) {
-    drawCover(ctx, data.img, x, y, size, size, W * 0.006)
-  } else {
-    drawPlaceholder(ctx, x, y, size, size, W * 0.006)
-  }
+  drawPhoto(ctx, data.img, x, y, size, size, W * 0.006)
 
   ctx.strokeStyle = 'rgba(31, 41, 55, 0.35)'
   ctx.lineWidth = Math.max(1, W * 0.0015)
@@ -465,11 +494,7 @@ function drawLiquidacion(ctx, W, H, data) {
   ctx.fillRect(pad - W * 0.012, top - W * 0.012, imgW + W * 0.024, imgH + W * 0.024)
   ctx.restore()
 
-  if (data.img) {
-    drawCover(ctx, data.img, pad, top, imgW, imgH, 0)
-  } else {
-    drawPlaceholder(ctx, pad, top, imgW, imgH, 0)
-  }
+  drawPhoto(ctx, data.img, pad, top, imgW, imgH, 0)
 
   ctx.strokeStyle = '#111827'
   ctx.lineWidth = W * 0.012
@@ -558,11 +583,7 @@ function drawNoche(ctx, W, H, data) {
   ctx.stroke()
   ctx.restore()
 
-  if (data.img) {
-    drawCover(ctx, data.img, pad, top, imgW, imgH, W * 0.035)
-  } else {
-    drawPlaceholder(ctx, pad, top, imgW, imgH, W * 0.035, true)
-  }
+  drawPhoto(ctx, data.img, pad, top, imgW, imgH, W * 0.035, true)
 
   drawBadge(ctx, data.badge, pad + W * 0.03, top + W * 0.03, {
     bg: 'rgba(7, 11, 20, 0.72)',
