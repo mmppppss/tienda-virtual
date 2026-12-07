@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /tienda-virtual/
+Disallow: /tienda-virtual/admin
+
+Sitemap: https://mpps.qzz.io/tienda-virtual/sitemap.xml
