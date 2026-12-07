@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { CartProvider } from './hooks/useCart'
 import { AuthProvider } from './hooks/useAuth'
+import { StoreSettingsProvider } from './hooks/useStoreSettings'
 import { Navbar } from './components/layout/Navbar'
 import { Footer } from './components/layout/Footer'
 import { AdminLayout } from './components/layout/AdminLayout'
@@ -14,8 +15,10 @@ import { Dashboard } from './pages/admin/Dashboard'
 import { ProductsAdmin } from './pages/admin/ProductsAdmin'
 import { ProductForm } from './pages/admin/ProductForm'
 import { Inventory } from './pages/admin/Inventory'
+import { Discounts } from './pages/admin/Discounts'
 import { CatalogGenerator } from './pages/admin/CatalogGenerator'
 import { ImageGenerator } from './pages/admin/ImageGenerator'
+import { StoreSettings } from './pages/admin/StoreSettings'
 import { OrdersAdmin } from './pages/admin/OrdersAdmin'
 import { OrderDetail } from './pages/admin/OrderDetail'
 import { MyOrders } from './pages/MyOrders'
@@ -24,9 +27,10 @@ function App() {
   const basename = import.meta.env.BASE_URL.replace(/\/$/, '')
 
   return (
-    <AuthProvider>
-      <CartProvider>
-        <BrowserRouter basename={basename}>
+    <StoreSettingsProvider>
+      <AuthProvider>
+        <CartProvider>
+          <BrowserRouter basename={basename}>
         <Routes>
           <Route
             path="/"
@@ -111,15 +115,18 @@ function App() {
             <Route path="productos/nuevo" element={<ProductForm />} />
             <Route path="productos/:id/editar" element={<ProductForm />} />
             <Route path="inventario" element={<Inventory />} />
+            <Route path="descuentos" element={<Discounts />} />
             <Route path="catalogo" element={<CatalogGenerator />} />
             <Route path="imagenes" element={<ImageGenerator />} />
             <Route path="pedidos" element={<OrdersAdmin />} />
             <Route path="pedidos/:id" element={<OrderDetail />} />
+            <Route path="configuracion" element={<StoreSettings />} />
           </Route>
         </Routes>
         </BrowserRouter>
-      </CartProvider>
-    </AuthProvider>
+        </CartProvider>
+      </AuthProvider>
+    </StoreSettingsProvider>
   )
 }
 

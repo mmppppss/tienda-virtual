@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen,
   Check,
@@ -9,6 +9,13 @@ import {
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { Input } from '../../components/ui/Input'
+import { useStoreSettings } from '../../hooks/useStoreSettings'
+import {
+  descuentoPorcentaje,
+  formatPrice,
+  precioBase,
+  precioFinal,
+} from '../../lib/pricing'
 
 const PER_PAGE = 6
 
@@ -19,12 +26,6 @@ const ACCENTS = [
   { name: 'Rosa', value: '#e11d48' },
   { name: 'Grafito', value: '#334155' },
 ]
-
-const formatPrice = (price) =>
-  new Intl.NumberFormat('es-BO', {
-    style: 'currency',
-    currency: 'BOB',
-  }).format(price || 0)
 
 const formatDate = () =>
   new Intl.DateTimeFormat('es-BO', {
@@ -63,8 +64,9 @@ function Toggle({ label, description, checked, onChange }) {
   )
 }
 
-function CatalogCover({ config, count }) {
+function CatalogCover({ config, count, brandName }) {
   const year = new Date().getFullYear()
+  const initial = brandName.trim().charAt(0).toUpperCase() || 'T'
 
   return (
     <section className="catalog-sheet catalog-sheet--cover">
@@ -73,8 +75,8 @@ function CatalogCover({ config, count }) {
 
         <div className="catalog-cover-top">
           <div className="catalog-brand">
-            <span className="catalog-brand-mark">T</span>
-            <span className="catalog-brand-name">Tienda</span>
+            <span className="catalog-brand-mark">{initial}</span>
+            <span className="catalog-brand-name">{brandName}</span>
           </div>
           <span className="catalog-cover-tag">Catálogo {year}</span>
         </div>
@@ -106,15 +108,17 @@ function CatalogPage({
   totalPages,
   config,
   categoryOptions,
+  brandName,
 }) {
   const year = new Date().getFullYear()
+  const initial = brandName.trim().charAt(0).toUpperCase() || 'T'
 
   return (
     <section className="catalog-sheet catalog-sheet--page">
       <header className="catalog-header">
         <div className="catalog-brand catalog-brand--ink">
-          <span className="catalog-brand-mark">T</span>
-          <span className="catalog-brand-name">Tienda</span>
+          <span className="catalog-brand-mark">{initial}</span>
+          <span className="catalog-brand-name">{brandName}</span>
         </div>
         <span className="catalog-header-title">{config.title}</span>
       </header>
@@ -126,6 +130,8 @@ function CatalogPage({
           const category =
             categoryOptions.find((c) => c.slug === product.categoria)?.nombre ||
             product.categoria
+          const discount = descuentoPorcentaje(product)
+          const finalPrice = precioFinal(product)
 
           return (
             <article key={product.id} className="catalog-item">
@@ -142,6 +148,9 @@ function CatalogPage({
                     }}
                   />
                 )}
+                {discount > 0 && (
+                  <span className="catalog-item-off">-{discount}%</span>
+                )}
               </div>
 
               <div className="catalog-item-body">
@@ -151,7 +160,14 @@ function CatalogPage({
                   <p className="catalog-item-desc">{product.descripcion}</p>
                 )}
                 {config.showPrices && (
-                  <p className="catalog-item-price">{formatPrice(product.precio)}</p>
+                  <p className="catalog-item-price">
+                    {formatPrice(finalPrice)}
+                    {discount > 0 && (
+                      <span className="catalog-item-price-old">
+                        {formatPrice(precioBase(product))}
+                      </span>
+                    )}
+                  </p>
                 )}
               </div>
             </article>
@@ -160,7 +176,7 @@ function CatalogPage({
       </div>
 
       <footer className="catalog-footer">
-        <span>Tienda · Catálogo {year}</span>
+        <span>{brandName} · Catálogo {year}</span>
         <span>
           Página {pageNumber} de {totalPages}
         </span>
@@ -175,6 +191,9 @@ export function CatalogGenerator() {
   const [loading, setLoading] = useState(true)
   const [printing, setPrinting] = useState(false)
   const [selectedCategories, setSelectedCategories] = useState(null)
+  const { settings } = useStoreSettings()
+  const accentTouched = useRef(false)
+  const brandName = settings.nombre_tienda || 'Tienda'
   const [config, setConfig] = useState({
     title: 'Catálogo de productos',
     subtitle: 'Una selección de lo mejor de nuestra tienda',
@@ -189,6 +208,14 @@ export function CatalogGenerator() {
   useEffect(() => {
     fetchData()
   }, [])
+
+  useEffect(() => {
+    if (accentTouched.current) return
+    setConfig((prev) => ({
+      ...prev,
+      accent: (settings.color_acento || ACCENTS[0].value).toLowerCase(),
+    }))
+  }, [settings.color_acento])
 
   const fetchData = async () => {
     const [{ data: productData }, { data: categoryData }] = await Promise.all([
@@ -256,6 +283,7 @@ export function CatalogGenerator() {
   const totalPages = pages.length + (config.showCover ? 1 : 0)
 
   const updateConfig = (key, value) => {
+    if (key === 'accent') accentTouched.current = true
     setConfig((prev) => ({ ...prev, [key]: value }))
   }
 
@@ -295,7 +323,9 @@ export function CatalogGenerator() {
       ])
 
       const previousTitle = document.title
-      document.title = config.title ? `${config.title} - Tienda` : 'Catálogo - Tienda'
+      document.title = config.title
+        ? `${config.title} - ${brandName}`
+        : `Catálogo - ${brandName}`
       window.print()
       document.title = previousTitle
     } finally {
@@ -489,7 +519,11 @@ export function CatalogGenerator() {
               style={{ '--cat-accent': config.accent }}
             >
               {config.showCover && (
-                <CatalogCover config={config} count={filteredProducts.length} />
+                <CatalogCover
+                  config={config}
+                  count={filteredProducts.length}
+                  brandName={brandName}
+                />
               )}
 
               {pages.map((page, index) => (
@@ -500,6 +534,7 @@ export function CatalogGenerator() {
                   totalPages={pages.length}
                   config={config}
                   categoryOptions={categoryOptions}
+                  brandName={brandName}
                 />
               ))}
             </div>

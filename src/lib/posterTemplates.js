@@ -46,6 +46,37 @@ export const money = (value) => {
   return `Bs ${formatted}`
 }
 
+function normalizeHex(value, fallback) {
+  return /^#[0-9a-fA-F]{6}$/.test(String(value || '')) ? value : fallback
+}
+
+function hexToRgba(hex, alpha) {
+  const safe = normalizeHex(hex, '#2563EB').slice(1)
+  const r = parseInt(safe.slice(0, 2), 16)
+  const g = parseInt(safe.slice(2, 4), 16)
+  const b = parseInt(safe.slice(4, 6), 16)
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`
+}
+
+function contrastText(hex) {
+  const safe = normalizeHex(hex, '#2563EB').slice(1)
+  const r = parseInt(safe.slice(0, 2), 16)
+  const g = parseInt(safe.slice(2, 4), 16)
+  const b = parseInt(safe.slice(4, 6), 16)
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+  return luminance > 0.6 ? '#0b1220' : '#f8fafc'
+}
+
+function fitFontSize(ctx, text, maxWidth, startSize, minSize, template) {
+  let size = startSize
+  ctx.font = template(size)
+  while (ctx.measureText(text).width > maxWidth && size > minSize) {
+    size -= Math.max(1, startSize * 0.04)
+    ctx.font = template(size)
+  }
+  return size
+}
+
 export function loadImage(url) {
   return new Promise((resolve, reject) => {
     const image = new window.Image()
@@ -299,10 +330,13 @@ function drawFooter(ctx, W, H, color, text = 'mpps.qzz.io/tienda-virtual', botto
 function drawOferta(ctx, W, H, data) {
   const pad = W * 0.07
   const gradient = ctx.createLinearGradient(0, 0, W, H)
-  gradient.addColorStop(0, '#1e3a8a')
-  gradient.addColorStop(0.5, '#6d28d9')
-  gradient.addColorStop(1, '#be185d')
+  gradient.addColorStop(0, data.secondary)
+  gradient.addColorStop(0.5, data.primary)
+  gradient.addColorStop(1, data.accent)
   ctx.fillStyle = gradient
+  ctx.fillRect(0, 0, W, H)
+
+  ctx.fillStyle = 'rgba(7, 11, 20, 0.28)'
   ctx.fillRect(0, 0, W, H)
 
   ctx.fillStyle = 'rgba(255, 255, 255, 0.08)'
@@ -310,13 +344,20 @@ function drawOferta(ctx, W, H, data) {
   circle(ctx, W * 0.04, H * 0.9, W * 0.26)
 
   ctx.fillStyle = 'rgba(255, 255, 255, 0.92)'
-  ctx.font = `700 ${W * 0.024}px ${SANS}`
   ctx.textAlign = 'left'
   ctx.letterSpacing = `${W * 0.008}px`
-  const brandWidth = ctx.measureText('TIENDA').width
-  ctx.fillText('TIENDA', pad, H * 0.075)
+  const brandSize = fitFontSize(
+    ctx,
+    data.brand,
+    W * 0.55,
+    W * 0.024,
+    W * 0.014,
+    (size) => `700 ${size}px ${SANS}`
+  )
+  const brandWidth = ctx.measureText(data.brand).width
+  ctx.fillText(data.brand, pad, H * 0.075 + brandSize * 0.15)
   ctx.letterSpacing = '0px'
-  ctx.fillStyle = '#facc15'
+  ctx.fillStyle = data.accent
   circle(ctx, pad + brandWidth + W * 0.02, H * 0.068, W * 0.008)
 
   const top = H * 0.115
@@ -335,8 +376,8 @@ function drawOferta(ctx, W, H, data) {
   drawPhoto(ctx, data.img, pad, top, imgW, imgH, W * 0.033)
 
   drawBadge(ctx, data.badge, pad + W * 0.035, top + W * 0.035, {
-    bg: '#facc15',
-    color: '#111827',
+    bg: data.accent,
+    color: contrastText(data.accent),
     font: `800 ${W * 0.028}px ${SANS}`,
     padX: W * 0.03,
     h: W * 0.06,
@@ -366,15 +407,15 @@ function drawOferta(ctx, W, H, data) {
   }
 
   drawPricePill(ctx, W, priceY, data.price, {
-    bg: '#facc15',
-    color: '#111827',
+    bg: data.accent,
+    color: contrastText(data.accent),
     font: `800 ${W * 0.062}px ${SANS}`,
     minWidth: W * 0.36,
     padX: W * 0.06,
     h: W * 0.115,
   })
 
-  drawFooter(ctx, W, H, 'rgba(255, 255, 255, 0.62)')
+  drawFooter(ctx, W, H, 'rgba(255, 255, 255, 0.62)', data.site)
 }
 
 function drawMinimal(ctx, W, H, data) {
@@ -387,13 +428,20 @@ function drawMinimal(ctx, W, H, data) {
   ctx.strokeRect(inset, inset, W - inset * 2, H - inset * 2)
 
   ctx.fillStyle = '#1f2937'
-  ctx.font = `600 ${W * 0.023}px ${SANS}`
   ctx.textAlign = 'center'
   ctx.letterSpacing = `${W * 0.011}px`
-  ctx.fillText('TIENDA', W / 2, H * 0.075)
+  fitFontSize(
+    ctx,
+    data.brand,
+    W * 0.7,
+    W * 0.023,
+    W * 0.014,
+    (size) => `600 ${size}px ${SANS}`
+  )
+  ctx.fillText(data.brand, W / 2, H * 0.075)
   ctx.letterSpacing = '0px'
 
-  ctx.fillStyle = '#b45309'
+  ctx.fillStyle = data.accent
   ctx.fillRect(W / 2 - W * 0.02, H * 0.09, W * 0.04, Math.max(2, W * 0.0025))
 
   const size = Math.min(W * 0.66, H * (H > W ? 0.43 : 0.5))
@@ -426,7 +474,7 @@ function drawMinimal(ctx, W, H, data) {
       W,
       textEnd + W * 0.05,
       H - H * 0.12 - W * 0.08,
-      'rgba(180, 83, 9, 0.85)',
+      hexToRgba(data.accent, 0.85),
       'rgba(31, 41, 55, 0.22)'
     )
   }
@@ -434,19 +482,21 @@ function drawMinimal(ctx, W, H, data) {
   ctx.fillStyle = 'rgba(31, 41, 55, 0.25)'
   ctx.fillRect(W / 2 - W * 0.05, H - H * 0.12, W * 0.1, Math.max(1, W * 0.0015))
 
-  ctx.fillStyle = '#b45309'
+  ctx.fillStyle = data.accent
   ctx.font = `700 ${W * 0.06}px ${SERIF}`
   ctx.textAlign = 'center'
   ctx.fillText(money(data.price), W / 2, H - H * 0.085)
 
-  drawFooter(ctx, W, H, 'rgba(31, 41, 55, 0.55)', 'COLECCIÓN 2026', H * 0.055)
+  drawFooter(ctx, W, H, 'rgba(31, 41, 55, 0.55)', data.site, H * 0.055)
 }
 
 function drawLiquidacion(ctx, W, H, data) {
-  ctx.fillStyle = '#facc15'
+  const ink = contrastText(data.accent)
+
+  ctx.fillStyle = data.accent
   ctx.fillRect(0, 0, W, H)
 
-  ctx.fillStyle = '#111827'
+  ctx.fillStyle = ink
   ctx.beginPath()
   ctx.moveTo(0, 0)
   ctx.lineTo(W * 0.42, 0)
@@ -463,7 +513,7 @@ function drawLiquidacion(ctx, W, H, data) {
 
   ctx.save()
   ctx.globalAlpha = 0.1
-  ctx.strokeStyle = '#111827'
+  ctx.strokeStyle = ink
   ctx.lineWidth = W * 0.012
   for (let i = -2; i < 10; i += 1) {
     ctx.beginPath()
@@ -473,11 +523,18 @@ function drawLiquidacion(ctx, W, H, data) {
   }
   ctx.restore()
 
-  ctx.fillStyle = '#facc15'
-  ctx.font = `800 ${W * 0.026}px ${SANS}`
+  ctx.fillStyle = data.accent
   ctx.textAlign = 'left'
   ctx.letterSpacing = `${W * 0.01}px`
-  ctx.fillText('TIENDA', W * 0.06, H * 0.065)
+  fitFontSize(
+    ctx,
+    data.brand,
+    W * 0.46,
+    W * 0.026,
+    W * 0.014,
+    (size) => `800 ${size}px ${SANS}`
+  )
+  ctx.fillText(data.brand, W * 0.06, H * 0.065)
   ctx.letterSpacing = '0px'
 
   const pad = W * 0.075
@@ -486,7 +543,7 @@ function drawLiquidacion(ctx, W, H, data) {
   const imgH = Math.min(imgW, H * (H > W ? 0.42 : 0.41))
 
   ctx.save()
-  ctx.shadowColor = 'rgba(17, 24, 39, 0.3)'
+  ctx.shadowColor = hexToRgba(ink, 0.3)
   ctx.shadowBlur = W * 0.04
   ctx.shadowOffsetX = W * 0.012
   ctx.shadowOffsetY = W * 0.012
@@ -496,25 +553,25 @@ function drawLiquidacion(ctx, W, H, data) {
 
   drawPhoto(ctx, data.img, pad, top, imgW, imgH, 0)
 
-  ctx.strokeStyle = '#111827'
+  ctx.strokeStyle = ink
   ctx.lineWidth = W * 0.012
   ctx.strokeRect(pad, top, imgW, imgH)
 
   drawBadge(ctx, data.badge, pad + W * 0.02, top + imgH - W * 0.075, {
-    bg: '#111827',
-    color: '#facc15',
+    bg: ink,
+    color: data.accent,
     font: `800 ${W * 0.024}px ${SANS}`,
     padX: W * 0.025,
     h: W * 0.05,
   })
 
   let y = top + imgH + H * (H > W ? 0.06 : 0.08)
-  ctx.fillStyle = '#111827'
+  ctx.fillStyle = ink
   ctx.font = `800 ${W * 0.068}px ${SANS}`
   let textEnd = drawWrapped(ctx, data.title, W / 2, y, W * 0.84, W * 0.078, H > W ? 3 : 2)
 
   if (data.subtitle) {
-    ctx.fillStyle = 'rgba(17, 24, 39, 0.75)'
+    ctx.fillStyle = hexToRgba(ink, 0.75)
     ctx.font = `500 ${W * 0.028}px ${SANS}`
     textEnd = drawWrapped(ctx, data.subtitle, W / 2, textEnd + W * 0.042, W * 0.78, W * 0.038, 2)
   }
@@ -526,21 +583,21 @@ function drawLiquidacion(ctx, W, H, data) {
       W,
       textEnd + W * 0.05,
       priceY - W * 0.02,
-      'rgba(17, 24, 39, 0.7)',
-      'rgba(17, 24, 39, 0.28)'
+      hexToRgba(ink, 0.7),
+      hexToRgba(ink, 0.28)
     )
   }
 
   drawPricePill(ctx, W, priceY, data.price, {
-    bg: '#111827',
-    color: '#facc15',
+    bg: ink,
+    color: data.accent,
     font: `800 ${W * 0.062}px ${SANS}`,
     minWidth: W * 0.36,
     padX: W * 0.06,
     h: W * 0.115,
   })
 
-  drawFooter(ctx, W, H, 'rgba(17, 24, 39, 0.6)')
+  drawFooter(ctx, W, H, hexToRgba(ink, 0.6), data.site)
 }
 
 function drawNoche(ctx, W, H, data) {
@@ -548,8 +605,8 @@ function drawNoche(ctx, W, H, data) {
   ctx.fillRect(0, 0, W, H)
 
   let glow = ctx.createRadialGradient(W * 0.85, H * 0.08, 0, W * 0.85, H * 0.08, W * 0.75)
-  glow.addColorStop(0, 'rgba(34, 211, 238, 0.28)')
-  glow.addColorStop(1, 'rgba(34, 211, 238, 0)')
+  glow.addColorStop(0, hexToRgba(data.accent, 0.28))
+  glow.addColorStop(1, hexToRgba(data.accent, 0))
   ctx.fillStyle = glow
   ctx.fillRect(0, 0, W, H)
 
@@ -560,13 +617,20 @@ function drawNoche(ctx, W, H, data) {
   ctx.fillRect(0, 0, W, H)
 
   ctx.fillStyle = '#e2e8f0'
-  ctx.font = `700 ${W * 0.024}px ${SANS}`
   ctx.textAlign = 'left'
   ctx.letterSpacing = `${W * 0.008}px`
-  const brandWidth = ctx.measureText('TIENDA').width
-  ctx.fillText('TIENDA', W * 0.06, H * 0.065)
+  fitFontSize(
+    ctx,
+    data.brand,
+    W * 0.55,
+    W * 0.024,
+    W * 0.014,
+    (size) => `700 ${size}px ${SANS}`
+  )
+  const brandWidth = ctx.measureText(data.brand).width
+  ctx.fillText(data.brand, W * 0.06, H * 0.065)
   ctx.letterSpacing = '0px'
-  ctx.fillStyle = '#22d3ee'
+  ctx.fillStyle = data.accent
   circle(ctx, W * 0.06 + brandWidth + W * 0.02, H * 0.058, W * 0.007)
 
   const pad = W * 0.075
@@ -575,9 +639,9 @@ function drawNoche(ctx, W, H, data) {
   const imgH = Math.min(imgW, H * (H > W ? 0.42 : 0.45))
 
   ctx.save()
-  ctx.shadowColor = 'rgba(34, 211, 238, 0.35)'
+  ctx.shadowColor = hexToRgba(data.accent, 0.35)
   ctx.shadowBlur = W * 0.05
-  ctx.strokeStyle = 'rgba(34, 211, 238, 0.55)'
+  ctx.strokeStyle = hexToRgba(data.accent, 0.55)
   ctx.lineWidth = Math.max(2, W * 0.003)
   roundRect(ctx, pad, top, imgW, imgH, W * 0.035)
   ctx.stroke()
@@ -587,8 +651,8 @@ function drawNoche(ctx, W, H, data) {
 
   drawBadge(ctx, data.badge, pad + W * 0.03, top + W * 0.03, {
     bg: 'rgba(7, 11, 20, 0.72)',
-    color: '#22d3ee',
-    border: 'rgba(34, 211, 238, 0.7)',
+    color: data.accent,
+    border: hexToRgba(data.accent, 0.7),
     font: `700 ${W * 0.024}px ${SANS}`,
     padX: W * 0.025,
     h: W * 0.05,
@@ -612,21 +676,21 @@ function drawNoche(ctx, W, H, data) {
       W,
       textEnd + W * 0.05,
       priceY - W * 0.02,
-      'rgba(34, 211, 238, 0.85)',
-      'rgba(34, 211, 238, 0.35)'
+      hexToRgba(data.accent, 0.85),
+      hexToRgba(data.accent, 0.35)
     )
   }
 
   drawPricePill(ctx, W, priceY, data.price, {
-    bg: '#22d3ee',
-    color: '#06121a',
+    bg: data.accent,
+    color: contrastText(data.accent),
     font: `800 ${W * 0.062}px ${SANS}`,
     minWidth: W * 0.36,
     padX: W * 0.06,
     h: W * 0.115,
   })
 
-  drawFooter(ctx, W, H, 'rgba(226, 232, 240, 0.5)')
+  drawFooter(ctx, W, H, 'rgba(226, 232, 240, 0.5)', data.site)
 }
 
 const RENDERERS = {
@@ -649,12 +713,29 @@ export function renderPoster(canvas, options) {
   ctx.clearRect(0, 0, W, H)
   ctx.textBaseline = 'alphabetic'
 
+  const brandName =
+    String(options.brand?.nombre_tienda || options.brand?.name || 'Tienda').trim() ||
+    'Tienda'
+  const primary = normalizeHex(options.brand?.color_primario, '#2563EB')
+  const secondary = normalizeHex(options.brand?.color_secundario, '#1E40AF')
+  const accent = normalizeHex(options.brand?.color_acento, primary)
+  const site = String(
+    options.brand?.sitio_web || 'mpps.qzz.io/tienda-virtual'
+  )
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/$/, '')
+
   const data = {
     img: options.img || null,
     title: String(options.title || '').trim() || 'Producto destacado',
     subtitle: String(options.subtitle || '').trim(),
     price: options.price,
     badge: String(options.badge || '').trim() || template.badge,
+    brand: brandName.toUpperCase(),
+    site,
+    primary,
+    secondary,
+    accent,
   }
 
   const renderer = RENDERERS[template.id] || RENDERERS.oferta

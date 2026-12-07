@@ -320,6 +320,27 @@ body {
   font-weight: 700;
 }
 
+.catalog-item-off {
+  position: absolute;
+  top: 2mm;
+  left: 2mm;
+  padding: 0.8mm 2.2mm;
+  border-radius: 999px;
+  background: #e11d48;
+  color: #ffffff;
+  font-size: 6.5pt;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.catalog-item-price-old {
+  margin-left: 2mm;
+  color: #94a3b8;
+  font-size: 7.5pt;
+  font-weight: 500;
+  text-decoration: line-through;
+}
+
 .catalog-footer {
   display: flex;
   align-items: center;

@@ -1,54 +1,69 @@
-import { Outlet, Link, useNavigate } from 'react-router-dom'
-import { useEffect, useState } from 'react'
+import { Navigate, Outlet, Link, useNavigate } from 'react-router-dom'
 import {
   BookOpen,
   Boxes,
   Image as ImageIcon,
   LayoutDashboard,
-  Package,
-  Store,
   LogOut,
+  Package,
+  Percent,
+  Settings,
   ShoppingBag,
+  Store,
 } from 'lucide-react'
-import { supabase } from '../../lib/supabase'
+import { useAuth } from '../../hooks/useAuth'
+import { useStoreSettings } from '../../hooks/useStoreSettings'
 
 export function AdminLayout() {
   const navigate = useNavigate()
-  const [user, setUser] = useState(null)
-
-  useEffect(() => {
-    checkUser()
-  }, [])
-
-  const checkUser = async () => {
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) {
-      navigate('/admin')
-      return
-    }
-    setUser(user)
-  }
+  const { user, loading, roleLoading, isAdmin, signOut } = useAuth()
+  const { settings } = useStoreSettings()
 
   const handleLogout = async () => {
-    await supabase.auth.signOut()
+    await signOut()
     navigate('/admin')
+  }
+
+  if (loading || roleLoading) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center text-slate-500">
+        Verificando acceso…
+      </div>
+    )
+  }
+
+  if (!user || !isAdmin) {
+    return <Navigate to="/admin" replace />
   }
 
   const navItems = [
     { to: '/admin/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
     { to: '/admin/productos', icon: Package, label: 'Productos' },
     { to: '/admin/inventario', icon: Boxes, label: 'Inventario' },
+    { to: '/admin/descuentos', icon: Percent, label: 'Descuentos' },
     { to: '/admin/catalogo', icon: BookOpen, label: 'Catálogo PDF' },
     { to: '/admin/imagenes', icon: ImageIcon, label: 'Imágenes' },
     { to: '/admin/pedidos', icon: ShoppingBag, label: 'Pedidos' },
+    { to: '/admin/configuracion', icon: Settings, label: 'Configuración' },
   ]
 
   return (
     <div className="admin-shell min-h-screen bg-slate-50 flex">
       <aside className="no-print w-64 bg-white border-r border-slate-200 flex flex-col">
         <div className="p-6 border-b border-slate-200">
-          <Link to="/admin/dashboard" className="flex items-center gap-2 text-primary font-bold text-xl">
-            <Store size={24} />
+          <Link
+            to="/admin/dashboard"
+            className="flex items-center gap-2 text-primary font-bold text-xl"
+          >
+            {settings.icono_url ? (
+              <img
+                src={settings.icono_url}
+                alt={settings.nombre_tienda}
+                className="w-6 h-6 object-contain"
+              />
+            ) : (
+              <Store size={24} />
+            )}
             Admin
           </Link>
         </div>

@@ -3,10 +3,19 @@ import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { ProductGrid } from '../components/products/ProductGrid'
+import { useStoreSettings } from '../hooks/useStoreSettings'
+import { useSEO } from '../hooks/useSEO'
 
 export function Home() {
   const [products, setProducts] = useState([])
   const [loading, setLoading] = useState(true)
+  const { settings } = useStoreSettings()
+
+  useSEO({
+    title: `${settings.nombre_tienda} · Tienda virtual`,
+    description: settings.descripcion,
+    path: '/',
+  })
 
   useEffect(() => {
     fetchProducts()
@@ -27,8 +36,10 @@ export function Home() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
       <div className="text-center mb-12">
-        <h1 className="text-4xl font-bold text-slate-800">Bienvenido a Tienda</h1>
-        <p className="text-slate-500 mt-2">Los mejores productos al mejor precio</p>
+        <h1 className="text-4xl font-bold text-slate-800">
+          Bienvenido a {settings.nombre_tienda}
+        </h1>
+        <p className="text-slate-500 mt-2">{settings.descripcion}</p>
       </div>
 
       {loading ? (

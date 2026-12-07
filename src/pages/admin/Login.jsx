@@ -17,13 +17,42 @@ export function Login() {
     setLoading(true)
     setError('')
 
-    const { error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email,
       password,
     })
 
     if (error) {
       setError('Credenciales incorrectas')
+      setLoading(false)
+      return
+    }
+
+    const userId = data?.user?.id
+    let role = null
+    let profileMissing = false
+
+    if (userId) {
+      const { data: profile, error: profileError } = await supabase
+        .from('perfiles')
+        .select('rol')
+        .eq('id', userId)
+        .maybeSingle()
+
+      if (!profileError && profile?.rol) {
+        role = profile.rol
+      } else if (profileError) {
+        // La tabla de perfiles todavía no existe (migración pendiente).
+        profileMissing = true
+      }
+    }
+
+    const emailAllowed =
+      email.trim().toLowerCase() === 'admin@mpps.qzz.io'
+
+    if (role !== 'admin' && !(profileMissing && emailAllowed)) {
+      await supabase.auth.signOut()
+      setError('Esta cuenta no tiene permisos de administrador.')
       setLoading(false)
       return
     }

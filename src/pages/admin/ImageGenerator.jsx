@@ -10,6 +10,8 @@ import {
 import { supabase } from '../../lib/supabase'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
+import { useStoreSettings } from '../../hooks/useStoreSettings'
+import { descuentoPorcentaje, precioFinal } from '../../lib/pricing'
 import {
   FORMATS,
   TEMPLATES,
@@ -42,6 +44,7 @@ export function ImageGenerator() {
   const [status, setStatus] = useState(null)
   const [busy, setBusy] = useState(false)
   const canvasRef = useRef(null)
+  const { settings } = useStoreSettings()
 
   useEffect(() => {
     let active = true
@@ -62,7 +65,9 @@ export function ImageGenerator() {
         setProductId(initial.id)
         setTitle(initial.nombre || '')
         setSubtitle(initial.descripcion || '')
-        setPrice(String(initial.precio ?? ''))
+        setPrice(String(precioFinal(initial)))
+        const descuento = descuentoPorcentaje(initial)
+        setBadge(descuento > 0 ? `-${descuento}%` : '')
       }
       setLoading(false)
     }
@@ -132,6 +137,7 @@ export function ImageGenerator() {
         subtitle,
         price,
         badge,
+        brand: settings,
       })
     }
 
@@ -143,7 +149,17 @@ export function ImageGenerator() {
     return () => {
       active = false
     }
-  }, [templateId, formatId, img, title, subtitle, price, badge, loading])
+  }, [
+    templateId,
+    formatId,
+    img,
+    title,
+    subtitle,
+    price,
+    badge,
+    loading,
+    settings,
+  ])
 
   const handleProductChange = (id) => {
     setProductId(id)
@@ -151,8 +167,9 @@ export function ImageGenerator() {
     if (!next) return
     setTitle(next.nombre || '')
     setSubtitle(next.descripcion || '')
-    setPrice(String(next.precio ?? ''))
-    setBadge('')
+    setPrice(String(precioFinal(next)))
+    const descuento = descuentoPorcentaje(next)
+    setBadge(descuento > 0 ? `-${descuento}%` : '')
     setStatus(null)
   }
 
@@ -275,7 +292,10 @@ export function ImageGenerator() {
               >
                 {products.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.nombre} — {money(item.precio)}
+                    {item.nombre} — {money(precioFinal(item))}
+                    {descuentoPorcentaje(item) > 0
+                      ? ` (-${descuentoPorcentaje(item)}%)`
+                      : ''}
                   </option>
                 ))}
               </select>

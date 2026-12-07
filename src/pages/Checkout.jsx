@@ -6,13 +6,20 @@ import { useAuth } from '../hooks/useAuth'
 import { supabase } from '../lib/supabase'
 import { LocationMap } from '../components/ui/LocationMap'
 import { LoginModal } from '../components/ui/LoginModal'
+import {
+  descuentoPorcentaje,
+  formatPrice,
+  precioFinal,
+  stockDisponible,
+} from '../lib/pricing'
 
 export function Checkout() {
-  const { items, total, clearCart } = useCart()
+  const { items, total, savings, clearCart } = useCart()
   const { user } = useAuth()
   const navigate = useNavigate()
   const [metodoPago, setMetodoPago] = useState('contra_entrega')
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
   const [showLogin, setShowLogin] = useState(false)
   const [location, setLocation] = useState(null)
   const [direccion, setDireccion] = useState({
@@ -22,13 +29,6 @@ export function Checkout() {
     referencia: '',
     telefono: user?.user_metadata?.phone || '',
   })
-
-  const formatPrice = (price) => {
-    return new Intl.NumberFormat('es-BO', {
-      style: 'currency',
-      currency: 'BOB',
-    }).format(price)
-  }
 
   const handleChange = (e) => {
     const { name, value } = e.target
@@ -47,51 +47,135 @@ export function Checkout() {
       return
     }
 
-    setLoading(true)
-
-    const orderData = {
-      user_id: user?.id || null,
-      items: items.map((item) => ({
-        id: item.id,
-        nombre: item.nombre,
-        precio: item.precio,
-        cantidad: item.cantidad,
-        imagen_url: item.imagen_url,
-      })),
-      total: total,
-      metodo_pago: metodoPago,
-      estado: 'pendiente',
-      direccion: {
-        ciudad: 'Camiri',
-        zona: direccion.zona,
-        calle: direccion.calle,
-        numero: direccion.numero,
-        referencia: direccion.referencia,
-        telefono: direccion.telefono,
-        ubicacion: location,
-      },
-    }
-
-    const { error } = await supabase.from('ordenes').insert([orderData])
-
-    setLoading(false)
-
-    if (error) {
-      console.error('Error al guardar orden:', error)
-      alert('Error al procesar el pedido. Intenta novamente.')
+    if (items.length === 0) {
+      navigate('/carrito')
       return
     }
 
-    alert(
-      `¡Pedido confirmado!\n\n` +
-        `Método de pago: Contra entrega\n` +
-        `Entrega en: ${direccion.calle} ${direccion.numero || ''}, ` +
-        `${direccion.zona ? direccion.zona + ', ' : ''}Camiri\n\n` +
-        `Total: ${formatPrice(total)}\n\n` +
-        `Te contactaremos al ${direccion.telefono} para coordinar la entrega.`
-    )
-    clearCart()
-    navigate('/')
+    setLoading(true)
+    setError('')
+
+    try {
+      // Verificamos el stock y los precios actuales antes de confirmar.
+      const { data: freshProducts, error: stockError } = await supabase
+        .from('productos')
+        .select('*')
+        .in(
+          'id',
+          items.map((item) => item.id)
+        )
+
+      if (stockError) {
+        setError('No pudimos verificar el stock. Intentá nuevamente.')
+        return
+      }
+
+      const productsById = new Map(
+        (freshProducts || []).map((product) => [product.id, product])
+      )
+      const problems = []
+      const orderItems = []
+      let orderTotal = 0
+
+      for (const item of items) {
+        const current = productsById.get(item.id)
+
+        if (!current || current.activo === false) {
+          problems.push(`"${item.nombre}" ya no está disponible`)
+          continue
+        }
+
+        const stock = stockDisponible(current)
+        if (stock < item.cantidad) {
+          problems.push(
+            stock <= 0
+              ? `"${current.nombre}" está sin stock`
+              : `"${current.nombre}": solo quedan ${stock} unidad${
+                  stock === 1 ? '' : 'es'
+                }`
+          )
+          continue
+        }
+
+        const descuento =
+          descuentoPorcentaje(current) || descuentoPorcentaje(item)
+        const finalPrice = precioFinal({
+          ...current,
+          descuento_porcentaje: descuento,
+        })
+
+        orderItems.push({
+          id: current.id,
+          nombre: current.nombre,
+          precio: finalPrice,
+          precio_original: Number(current.precio) || 0,
+          descuento_porcentaje: descuento,
+          cantidad: item.cantidad,
+          imagen_url: current.imagen_url,
+        })
+        orderTotal += finalPrice * item.cantidad
+      }
+
+      if (problems.length > 0) {
+        setError(`Revisá tu carrito:\n• ${problems.join('\n• ')}`)
+        return
+      }
+
+      orderTotal = Math.round(orderTotal * 100) / 100
+
+      const orderData = {
+        user_id: user?.id || null,
+        items: orderItems,
+        total: orderTotal,
+        metodo_pago: metodoPago,
+        estado: 'pendiente',
+        direccion: {
+          ciudad: 'Camiri',
+          zona: direccion.zona,
+          calle: direccion.calle,
+          numero: direccion.numero,
+          referencia: direccion.referencia,
+          telefono: direccion.telefono,
+          ubicacion: location,
+        },
+      }
+
+      const { error: insertError } = await supabase
+        .from('ordenes')
+        .insert([orderData])
+
+      if (insertError) {
+        // Los triggers de stock devuelven un mensaje claro (ej. "Sin stock...").
+        if (insertError.code === '42501') {
+          setError(
+            'No se pudo confirmar el pedido como invitado. Iniciá sesión o creá una cuenta para continuar.'
+          )
+          setShowLogin(true)
+        } else {
+          setError(
+            insertError.message ||
+              'No se pudo confirmar el pedido. Intentá nuevamente.'
+          )
+        }
+        return
+      }
+
+      alert(
+        `¡Pedido confirmado!\n\n` +
+          `Método de pago: Contra entrega\n` +
+          `Entrega en: ${direccion.calle} ${direccion.numero || ''}, ` +
+          `${direccion.zona ? direccion.zona + ', ' : ''}Camiri\n\n` +
+          `Total: ${formatPrice(orderTotal)}\n\n` +
+          `Te contactaremos al ${direccion.telefono} para coordinar la entrega.`
+      )
+      clearCart()
+      navigate('/')
+    } catch (err) {
+      console.error('Error al procesar el pedido:', err)
+      setError('Ocurrió un error al procesar el pedido. Intentá nuevamente.')
+    } finally {
+      setLoading(false)
+    }
   }
 
   if (items.length === 0) {
@@ -113,6 +197,12 @@ export function Checkout() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
       <h1 className="text-3xl font-bold text-slate-800 mb-8">Checkout</h1>
+
+      {error && (
+        <div className="mb-6 whitespace-pre-line rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          {error}
+        </div>
+      )}
 
       {/* Login status */}
       <div className="mb-6">
@@ -314,7 +404,7 @@ export function Checkout() {
                       {item.nombre} x{item.cantidad}
                     </span>
                     <span className="text-slate-800 font-medium">
-                      {formatPrice(item.precio * item.cantidad)}
+                      {formatPrice(precioFinal(item) * item.cantidad)}
                     </span>
                   </div>
                 ))}
@@ -323,8 +413,14 @@ export function Checkout() {
               <div className="border-t border-slate-200 pt-4 space-y-2 text-sm">
                 <div className="flex justify-between text-slate-600">
                   <span>Subtotal</span>
-                  <span>{formatPrice(total)}</span>
+                  <span>{formatPrice(total + savings)}</span>
                 </div>
+                {savings > 0 && (
+                  <div className="flex justify-between text-rose-600">
+                    <span>Descuento</span>
+                    <span>-{formatPrice(savings)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-slate-600">
                   <span>Envío</span>
                   <span>Gratis</span>

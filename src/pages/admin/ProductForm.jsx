@@ -3,6 +3,21 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabase'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
+import {
+  MAX_DESCUENTO,
+  formatPrice,
+  precioFinal,
+} from '../../lib/pricing'
+
+const isMissingColumn = (error) =>
+  Boolean(
+    error &&
+      (error.code === 'PGRST204' ||
+        error.code === '42703' ||
+        /could not find the '?descuento_porcentaje'? column|column .*descuento_porcentaje.* does not exist/i.test(
+          `${error.message} ${error.details}`
+        ))
+  )
 
 export function ProductForm() {
   const { id } = useParams()
@@ -16,9 +31,11 @@ export function ProductForm() {
     categoria: '',
     stock: '',
     imagen_url: '',
+    descuento_porcentaje: '0',
     activo: true,
   })
   const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
   const [categories, setCategories] = useState([])
 
   useEffect(() => {
@@ -52,30 +69,66 @@ export function ProductForm() {
         categoria: data.categoria,
         stock: data.stock,
         imagen_url: data.imagen_url || '',
+        descuento_porcentaje: String(data.descuento_porcentaje ?? 0),
         activo: data.activo,
       })
     }
   }
 
+  const descuento = Math.min(
+    Math.max(Number(form.descuento_porcentaje) || 0, 0),
+    MAX_DESCUENTO
+  )
+  const finalPrice = precioFinal({
+    precio: form.precio,
+    descuento_porcentaje: descuento,
+  })
+
+  const persist = async (payload) => {
+    if (isEditing) {
+      return supabase.from('productos').update(payload).eq('id', id)
+    }
+    return supabase.from('productos').insert([payload])
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     setLoading(true)
+    setError('')
 
-    const productData = {
-      ...form,
-      precio: parseFloat(form.precio),
-      stock: parseInt(form.stock),
+    const base = {
+      nombre: form.nombre.trim(),
+      descripcion: form.descripcion,
+      precio: parseFloat(form.precio) || 0,
+      categoria: form.categoria,
+      stock: parseInt(form.stock, 10) || 0,
+      imagen_url: form.imagen_url || null,
+      activo: form.activo,
     }
 
-    if (isEditing) {
-      await supabase
-        .from('productos')
-        .update(productData)
-        .eq('id', id)
-    } else {
-      await supabase
-        .from('productos')
-        .insert([productData])
+    let { error: saveError } = await persist({
+      ...base,
+      descuento_porcentaje: descuento,
+    })
+
+    let discountSkipped = false
+    if (saveError && isMissingColumn(saveError)) {
+      const retry = await persist(base)
+      saveError = retry.error
+      discountSkipped = !saveError
+    }
+
+    setLoading(false)
+
+    if (saveError) {
+      setError(saveError.message || 'No se pudo guardar el producto.')
+      return
+    }
+
+    if (discountSkipped) {
+      alert(
+        'Producto guardado. La columna de descuentos todavía no existe: ejecutá supabase-migration-v2.sql para activarlos.'
+      )
     }
 
     navigate('/admin/productos')
@@ -115,7 +168,7 @@ export function ProductForm() {
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Input
             label="Precio (BS)"
             name="precio"
@@ -136,7 +189,28 @@ export function ProductForm() {
             onChange={handleChange}
             required
           />
+
+          <Input
+            label="Descuento (%)"
+            name="descuento_porcentaje"
+            type="number"
+            min="0"
+            max={MAX_DESCUENTO}
+            step="1"
+            value={form.descuento_porcentaje}
+            onChange={handleChange}
+          />
         </div>
+
+        {descuento > 0 && (
+          <div className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
+            Precio final con {descuento}% de descuento:{' '}
+            <strong>{formatPrice(finalPrice)}</strong>{' '}
+            <span className="text-rose-400 line-through">
+              {formatPrice(Number(form.precio) || 0)}
+            </span>
+          </div>
+        )}
 
         <div>
           <label className="block text-sm font-medium text-slate-700 mb-1">Categoría</label>
@@ -175,6 +249,8 @@ export function ProductForm() {
           />
           <span className="text-sm text-slate-700">Producto activo</span>
         </label>
+
+        {error && <p className="text-sm text-error">{error}</p>}
 
         <div className="flex gap-3 pt-4">
           <Button type="button" variant="secondary" onClick={() => navigate('/admin/productos')}>

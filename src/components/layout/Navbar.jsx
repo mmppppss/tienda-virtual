@@ -1,16 +1,17 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ShoppingCart, Store, User, LogOut, Package } from 'lucide-react'
+import { LayoutDashboard, LogOut, Package, ShoppingCart, Store, User } from 'lucide-react'
 import { useCart } from '../../hooks/useCart'
 import { useAuth } from '../../hooks/useAuth'
+import { useStoreSettings } from '../../hooks/useStoreSettings'
 import { LoginModal } from '../ui/LoginModal'
 
 export function Navbar() {
-  const { items } = useCart()
-  const { user, signOut } = useAuth()
+  const { totalItems } = useCart()
+  const { user, isAdmin, signOut } = useAuth()
+  const { settings } = useStoreSettings()
   const [showLogin, setShowLogin] = useState(false)
   const [showMenu, setShowMenu] = useState(false)
-  const totalItems = items.reduce((sum, item) => sum + item.cantidad, 0)
 
   const handleLogout = async () => {
     await signOut()
@@ -23,8 +24,16 @@ export function Navbar() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             <Link to="/" className="flex items-center gap-2 text-primary font-bold text-xl">
-              <Store size={24} />
-              Tienda
+              {settings.icono_url ? (
+                <img
+                  src={settings.icono_url}
+                  alt={settings.nombre_tienda}
+                  className="w-6 h-6 object-contain"
+                />
+              ) : (
+                <Store size={24} />
+              )}
+              {settings.nombre_tienda}
             </Link>
 
             <div className="hidden md:flex items-center gap-8">
@@ -62,7 +71,22 @@ export function Navbar() {
                       <div className="px-4 py-2 border-b border-slate-100">
                         <p className="text-xs text-slate-500">Conectado como</p>
                         <p className="text-sm text-slate-700 truncate">{user.email}</p>
+                        {isAdmin && (
+                          <span className="mt-1 inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                            Administrador
+                          </span>
+                        )}
                       </div>
+                      {isAdmin && (
+                        <Link
+                          to="/admin/dashboard"
+                          onClick={() => setShowMenu(false)}
+                          className="flex items-center gap-2 px-4 py-2 text-sm text-slate-600 hover:bg-slate-50"
+                        >
+                          <LayoutDashboard size={16} />
+                          Panel admin
+                        </Link>
+                      )}
                       <Link
                         to="/mis-pedidos"
                         onClick={() => setShowMenu(false)}

@@ -1,12 +1,21 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import { ProductGrid } from '../components/products/ProductGrid'
+import { useStoreSettings } from '../hooks/useStoreSettings'
+import { useSEO } from '../hooks/useSEO'
 
 export function Products() {
   const [products, setProducts] = useState([])
   const [loading, setLoading] = useState(true)
   const [category, setCategory] = useState('todos')
   const [categories, setCategories] = useState([])
+  const { settings } = useStoreSettings()
+
+  useSEO({
+    title: `Productos · ${settings.nombre_tienda}`,
+    description: `Explorá el catálogo de ${settings.nombre_tienda}. ${settings.descripcion}`,
+    path: 'productos',
+  })
 
   useEffect(() => {
     fetchProducts()
