@@ -1,6 +1,14 @@
 import { Outlet, Link, useNavigate } from 'react-router-dom'
 import { useEffect, useState } from 'react'
-import { LayoutDashboard, Package, Store, LogOut, ShoppingBag } from 'lucide-react'
+import {
+  BookOpen,
+  Boxes,
+  LayoutDashboard,
+  Package,
+  Store,
+  LogOut,
+  ShoppingBag,
+} from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 
 export function AdminLayout() {
@@ -28,12 +36,14 @@ export function AdminLayout() {
   const navItems = [
     { to: '/admin/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
     { to: '/admin/productos', icon: Package, label: 'Productos' },
+    { to: '/admin/inventario', icon: Boxes, label: 'Inventario' },
+    { to: '/admin/catalogo', icon: BookOpen, label: 'Catálogo PDF' },
     { to: '/admin/pedidos', icon: ShoppingBag, label: 'Pedidos' },
   ]
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
-      <aside className="w-64 bg-white border-r border-slate-200 flex flex-col">
+    <div className="admin-shell min-h-screen bg-slate-50 flex">
+      <aside className="no-print w-64 bg-white border-r border-slate-200 flex flex-col">
         <div className="p-6 border-b border-slate-200">
           <Link to="/admin/dashboard" className="flex items-center gap-2 text-primary font-bold text-xl">
             <Store size={24} />
@@ -66,7 +76,7 @@ export function AdminLayout() {
         </div>
       </aside>
 
-      <main className="flex-1 p-8">
+      <main className="admin-main flex-1 p-8">
         <Outlet />
       </main>
     </div>
