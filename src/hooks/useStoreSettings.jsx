@@ -32,6 +32,11 @@ export const DEFAULT_STORE_SETTINGS = {
   color_acento: '#2563EB',
   sitio_web: 'mpps.qzz.io/tienda-virtual',
   fuente: 'Inter',
+  costo_envio: 0,
+  recojo_activo: true,
+  recojo_direccion: 'Avenida Bolívar final oeste',
+  recojo_lat: -20.040637031187934,
+  recojo_lng: -63.525620890069405,
 }
 
 const StoreSettingsContext = createContext(null)

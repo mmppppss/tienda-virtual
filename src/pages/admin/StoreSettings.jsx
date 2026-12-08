@@ -1,14 +1,39 @@
 import { useEffect, useRef, useState } from 'react'
-import { CheckCircle2, ImagePlus, Loader2, Palette, Save, Store, Upload } from 'lucide-react'
+import {
+  CheckCircle2,
+  ImagePlus,
+  Loader2,
+  MapPin,
+  Palette,
+  Save,
+  Store,
+  Truck,
+  Upload,
+} from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
+import { LocationMap } from '../../components/ui/LocationMap'
 import {
   DEFAULT_STORE_SETTINGS,
   FONT_OPTIONS,
   useStoreSettings,
 } from '../../hooks/useStoreSettings'
 import { uploadProductImage, validateImageFile } from '../../lib/storage'
+
+const OPTIONAL_COLUMNS = [
+  'fuente',
+  'costo_envio',
+  'recojo_activo',
+  'recojo_direccion',
+  'recojo_lat',
+  'recojo_lng',
+]
+
+const toNumberOrNull = (value) => {
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
+}
 
 function ColorField({ label, value, onChange }) {
   const safeValue = /^#[0-9a-fA-F]{6}$/.test(value) ? value : '#000000'
@@ -134,23 +159,28 @@ export function StoreSettings() {
       actualizado_en: new Date().toISOString(),
     }
 
-    let { error } = await supabase
-      .from('configuracion')
-      .upsert({ ...base, fuente: form.fuente || 'Inter' })
+    const payload = {
+      ...base,
+      fuente: form.fuente || 'Inter',
+      costo_envio: Math.max(0, Number(form.costo_envio) || 0),
+      recojo_activo: form.recojo_activo !== false,
+      recojo_direccion: (form.recojo_direccion || '').trim() || null,
+      recojo_lat: toNumberOrNull(form.recojo_lat),
+      recojo_lng: toNumberOrNull(form.recojo_lng),
+    }
 
-    // Compatibilidad si aún no existe la columna "fuente".
-    if (error && isMissingColumn(error, 'fuente')) {
-      const retry = await supabase.from('configuracion').upsert(base)
-      error = retry.error
-      if (!error) {
-        await refresh()
-        setStatus({
-          type: 'ok',
-          text: 'Configuración guardada (la fuente se aplicará cuando ejecutes la migración v4).',
-        })
-        setSaving(false)
-        return
-      }
+    // Si alguna columna nueva todavía no existe, se omite y se reintenta.
+    const omitted = []
+    let { error } = await supabase.from('configuracion').upsert(payload)
+
+    while (error) {
+      const column = OPTIONAL_COLUMNS.find(
+        (name) => name in payload && isMissingColumn(error, name)
+      )
+      if (!column) break
+      delete payload[column]
+      omitted.push(column)
+      ;({ error } = await supabase.from('configuracion').upsert(payload))
     }
 
     if (error) {
@@ -165,7 +195,15 @@ export function StoreSettings() {
     }
 
     await refresh()
-    setStatus({ type: 'ok', text: 'Configuración guardada correctamente.' })
+    setStatus({
+      type: 'ok',
+      text:
+        omitted.length > 0
+          ? `Configuración guardada. Para guardar también ${omitted.join(
+              ', '
+            )}, ejecutá supabase-migration-v5-envio-recojo.sql en Supabase.`
+          : 'Configuración guardada correctamente.',
+    })
     setSaving(false)
   }
 
@@ -173,6 +211,16 @@ export function StoreSettings() {
   const previewDescription =
     (form.descripcion || '').trim() || DEFAULT_STORE_SETTINGS.descripcion
   const previewIcon = (form.icono_url || '').trim()
+
+  const pickupLat = Number(form.recojo_lat)
+  const pickupLng = Number(form.recojo_lng)
+  const pickupPosition =
+    Number.isFinite(pickupLat) && Number.isFinite(pickupLng)
+      ? [pickupLat, pickupLng]
+      : [
+          DEFAULT_STORE_SETTINGS.recojo_lat,
+          DEFAULT_STORE_SETTINGS.recojo_lng,
+        ]
 
   return (
     <div className="max-w-5xl">
@@ -183,8 +231,9 @@ export function StoreSettings() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Configuración</h1>
           <p className="text-slate-500">
-            Personalizá el nombre, el icono, la descripción y los colores. Se
-            aplican a la tienda, a las imágenes promocionales y al catálogo PDF.
+            Personalizá el nombre, el icono, la descripción, los colores, el
+            costo de envío y el punto de retiro. Se aplican a la tienda, al
+            checkout, a las imágenes promocionales y al catálogo PDF.
           </p>
         </div>
       </div>
@@ -348,6 +397,94 @@ export function StoreSettings() {
             placeholder="mpps.qzz.io/tienda-virtual"
           />
 
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-4">
+            <div className="flex items-center gap-2">
+              <Truck size={18} className="text-primary" />
+              <h2 className="font-semibold text-slate-800">Envío y retiro</h2>
+            </div>
+
+            <div>
+              <Input
+                label="Costo de envío (Bs)"
+                name="costo_envio"
+                type="number"
+                min="0"
+                step="0.01"
+                value={form.costo_envio ?? 0}
+                onChange={handleChange}
+              />
+              <p className="mt-1 text-xs text-slate-400">
+                0 = envío gratis. Se suma al total cuando el cliente elige envío a
+                domicilio.
+              </p>
+            </div>
+
+            <label className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-3">
+              <input
+                type="checkbox"
+                checked={form.recojo_activo !== false}
+                onChange={(event) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    recojo_activo: event.target.checked,
+                  }))
+                }
+                className="mt-1"
+              />
+              <span>
+                <span className="block text-sm font-medium text-slate-700">
+                  Permitir recojo en local
+                </span>
+                <span className="block text-xs text-slate-500">
+                  El cliente puede retirar el pedido sin costo de envío.
+                </span>
+              </span>
+            </label>
+
+            <Input
+              label="Dirección de retiro"
+              name="recojo_direccion"
+              value={form.recojo_direccion || ''}
+              onChange={handleChange}
+              placeholder="Ej: Avenida Bolívar final oeste"
+            />
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                label="Latitud del local"
+                name="recojo_lat"
+                type="number"
+                step="any"
+                value={form.recojo_lat ?? ''}
+                onChange={handleChange}
+                placeholder="-20.040637"
+              />
+              <Input
+                label="Longitud del local"
+                name="recojo_lng"
+                type="number"
+                step="any"
+                value={form.recojo_lng ?? ''}
+                onChange={handleChange}
+                placeholder="-63.525621"
+              />
+            </div>
+
+            <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+              <LocationMap position={pickupPosition} readOnly />
+            </div>
+
+            <a
+              href={`https://www.google.com/maps?q=${pickupPosition[0]},${pickupPosition[1]}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-sm text-primary hover:text-primary-dark"
+            >
+              <MapPin size={15} />
+              Abrir ubicación en Google Maps
+            </a>
+          </div>
+
           <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
             <Button
               type="submit"
@@ -458,6 +595,7 @@ export function StoreSettings() {
               <li>Placas del generador de imágenes</li>
               <li>Catálogo PDF</li>
               <li>Favicon del sitio</li>
+              <li>Checkout: envío y punto de retiro</li>
             </ul>
           </div>
         </div>

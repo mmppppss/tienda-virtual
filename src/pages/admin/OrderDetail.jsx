@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { ArrowLeft, MapPin, ExternalLink, Clock, Check, Truck, X } from 'lucide-react'
+import { ArrowLeft, MapPin, ExternalLink, Clock, Check, Truck, X, Store } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { LocationMap } from '../../components/ui/LocationMap'
 
@@ -92,6 +92,16 @@ export function OrderDetail() {
     )
   }
 
+  const isPickup = order.direccion?.metodo_entrega === 'recojo'
+  const shippingCost = Number(order.direccion?.costo_envio) || 0
+  const subtotalValue = Number(order.direccion?.subtotal)
+  const subtotal = Number.isFinite(subtotalValue)
+    ? subtotalValue
+    : Math.max(0, Number(order.total) - shippingCost)
+  const pickupAddress =
+    order.direccion?.recojo_direccion || 'Avenida Bolívar final oeste'
+  const pickupLocation = order.direccion?.recojo_ubicacion
+
   return (
     <div>
       <button
@@ -117,48 +127,80 @@ export function OrderDetail() {
 
       <div className="grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
-          {/* Dirección */}
+          {/* Dirección / retiro */}
           <div className="bg-white border border-slate-200 rounded-xl p-6">
             <h2 className="text-lg font-semibold text-slate-800 mb-4 flex items-center gap-2">
-              <MapPin size={20} className="text-primary" />
-              Dirección de entrega
+              {isPickup ? (
+                <Store size={20} className="text-primary" />
+              ) : (
+                <MapPin size={20} className="text-primary" />
+              )}
+              {isPickup ? 'Punto de retiro' : 'Dirección de entrega'}
             </h2>
-            
-            <div className="space-y-2">
-              <p className="text-slate-700">
-                {order.direccion?.calle} {order.direccion?.numero || ''}
-                {order.direccion?.zona ? `, ${order.direccion.zona}` : ''}
-              </p>
-              <p className="text-slate-700">{order.direccion?.ciudad}</p>
-              {order.direccion?.referencia && (
+
+            {isPickup ? (
+              <div className="space-y-2">
+                <p className="text-slate-700">{pickupAddress}</p>
+                <p className="text-slate-700">{order.direccion?.ciudad}</p>
                 <p className="text-sm text-slate-500">
-                  Referencia: {order.direccion.referencia}
+                  El cliente retira el pedido en el local (sin costo de envío).
                 </p>
-              )}
-              <p className="text-sm text-slate-500">
-                Teléfono: {order.direccion?.telefono || order.telefono}
-              </p>
+                <p className="text-sm text-slate-500">
+                  Teléfono: {order.direccion?.telefono || order.telefono}
+                </p>
+                {pickupLocation && (
+                  <a
+                    href={`https://www.google.com/maps?q=${pickupLocation.lat},${pickupLocation.lng}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-primary hover:text-primary-dark mt-2"
+                  >
+                    <ExternalLink size={14} />
+                    Abrir en Google Maps
+                  </a>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-slate-700">
+                  {order.direccion?.calle} {order.direccion?.numero || ''}
+                  {order.direccion?.zona ? `, ${order.direccion.zona}` : ''}
+                </p>
+                <p className="text-slate-700">{order.direccion?.ciudad}</p>
+                {order.direccion?.referencia && (
+                  <p className="text-sm text-slate-500">
+                    Referencia: {order.direccion.referencia}
+                  </p>
+                )}
+                <p className="text-sm text-slate-500">
+                  Teléfono: {order.direccion?.telefono || order.telefono}
+                </p>
 
-              {order.direccion?.ubicacion && (
-                <a
-                  href={`https://www.google.com/maps?q=${order.direccion.ubicacion.lat},${order.direccion.ubicacion.lng}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-primary hover:text-primary-dark mt-2"
-                >
-                  <ExternalLink size={14} />
-                  Abrir en Google Maps
-                </a>
-              )}
-            </div>
+                {order.direccion?.ubicacion && (
+                  <a
+                    href={`https://www.google.com/maps?q=${order.direccion.ubicacion.lat},${order.direccion.ubicacion.lng}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-primary hover:text-primary-dark mt-2"
+                  >
+                    <ExternalLink size={14} />
+                    Abrir en Google Maps
+                  </a>
+                )}
+              </div>
+            )}
 
-            {order.direccion?.ubicacion && (
+            {(isPickup ? pickupLocation : order.direccion?.ubicacion) && (
               <div className="mt-4 rounded-lg overflow-hidden border border-slate-200">
                 <LocationMap
-                  position={[
-                    order.direccion.ubicacion.lat,
-                    order.direccion.ubicacion.lng,
-                  ]}
+                  position={
+                    isPickup
+                      ? [pickupLocation.lat, pickupLocation.lng]
+                      : [
+                          order.direccion.ubicacion.lat,
+                          order.direccion.ubicacion.lng,
+                        ]
+                  }
                   readOnly
                 />
               </div>
@@ -201,11 +243,17 @@ export function OrderDetail() {
             <div className="space-y-3">
               <div className="flex justify-between text-slate-600">
                 <span>Subtotal</span>
-                <span>{formatPrice(order.total)}</span>
+                <span>{formatPrice(subtotal)}</span>
               </div>
               <div className="flex justify-between text-slate-600">
                 <span>Envío</span>
-                <span>Gratis</span>
+                <span>
+                  {isPickup
+                    ? 'Retiro sin costo'
+                    : shippingCost > 0
+                      ? formatPrice(shippingCost)
+                      : 'Gratis'}
+                </span>
               </div>
               <div className="border-t border-slate-200 pt-3 flex justify-between font-semibold text-slate-800">
                 <span>Total</span>
@@ -213,9 +261,19 @@ export function OrderDetail() {
               </div>
             </div>
 
-            <div className="mt-4 pt-4 border-t border-slate-200">
-              <p className="text-sm text-slate-500">Método de pago</p>
-              <p className="capitalize font-medium">{order.metodo_pago?.replace('_', ' ')}</p>
+            <div className="mt-4 pt-4 border-t border-slate-200 space-y-3">
+              <div>
+                <p className="text-sm text-slate-500">Método de entrega</p>
+                <p className="font-medium">
+                  {isPickup ? 'Recojo en local' : 'Envío a domicilio'}
+                </p>
+              </div>
+              <div>
+                <p className="text-sm text-slate-500">Método de pago</p>
+                <p className="capitalize font-medium">
+                  {order.metodo_pago?.replace('_', ' ')}
+                </p>
+              </div>
             </div>
           </div>
 

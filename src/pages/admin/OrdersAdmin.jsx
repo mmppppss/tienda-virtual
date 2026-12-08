@@ -115,7 +115,13 @@ export function OrdersAdmin() {
                         {order.direccion?.telefono || 'Sin teléfono'}
                       </p>
                       <p className="text-xs text-slate-500">
-                        {order.direccion?.calle}, {order.direccion?.ciudad}
+                        {order.direccion?.metodo_entrega === 'recojo'
+                          ? `Retiro · ${
+                              order.direccion?.recojo_direccion || 'Local'
+                            }`
+                          : `${order.direccion?.calle || 'Sin dirección'}, ${
+                              order.direccion?.ciudad || ''
+                            }`}
                       </p>
                     </div>
                   </td>

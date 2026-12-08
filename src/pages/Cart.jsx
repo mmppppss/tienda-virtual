@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { AlertTriangle, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react'
+import { AlertTriangle, Minus, Plus, ShoppingBag, Store, Trash2, Truck } from 'lucide-react'
 import { useCart } from '../hooks/useCart'
+import { useStoreSettings } from '../hooks/useStoreSettings'
 import {
   descuentoPorcentaje,
   formatPrice,
@@ -11,7 +12,13 @@ import {
 
 export function Cart() {
   const { items, removeItem, updateQuantity, total, savings, clearCart } = useCart()
+  const { settings } = useStoreSettings()
   const navigate = useNavigate()
+
+  const shippingCost = Math.max(0, Number(settings.costo_envio) || 0)
+  const pickupEnabled = settings.recojo_activo !== false
+  const pickupAddress =
+    (settings.recojo_direccion || '').trim() || 'Avenida Bolívar final oeste'
 
   const hasStockIssue = items.some(
     (item) => stockDisponible(item) <= 0 || item.cantidad > stockDisponible(item)
@@ -162,14 +169,30 @@ export function Cart() {
                 </div>
               )}
               <div className="flex justify-between text-slate-600">
-                <span>Envío</span>
-                <span>Gratis</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Truck size={14} /> Envío a domicilio
+                </span>
+                <span>
+                  {shippingCost > 0 ? formatPrice(shippingCost) : 'Gratis'}
+                </span>
               </div>
               <div className="border-t border-slate-200 pt-3 flex justify-between font-semibold text-slate-800">
                 <span>Total</span>
-                <span className="text-primary text-lg">{formatPrice(total)}</span>
+                <span className="text-primary text-lg">
+                  {formatPrice(total + shippingCost)}
+                </span>
               </div>
             </div>
+
+            {pickupEnabled && (
+              <div className="mt-4 flex items-start gap-2 rounded-lg bg-success/5 border border-success/20 p-3 text-xs text-slate-600">
+                <Store size={15} className="text-success mt-0.5 flex-shrink-0" />
+                <p>
+                  También podés retirar en <strong>{pickupAddress}</strong> sin
+                  costo de envío.
+                </p>
+              </div>
+            )}
 
             <button
               onClick={() => navigate('/checkout')}

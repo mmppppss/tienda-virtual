@@ -132,11 +132,19 @@ export function MyOrders() {
                   <p className="text-sm text-slate-500">{formatDate(order.created_at)}</p>
 
                   <div className="mt-2">
-                    <p className="text-sm text-slate-600">
-                      {order.direccion?.calle} {order.direccion?.numero || ''},
-                      {order.direccion?.zona ? ` ${order.direccion.zona},` : ''}{' '}
-                      {order.direccion?.ciudad}
-                    </p>
+                    {order.direccion?.metodo_entrega === 'recojo' ? (
+                      <p className="text-sm text-slate-600">
+                        Retiro en local:{' '}
+                        {order.direccion?.recojo_direccion ||
+                          'Avenida Bolívar final oeste'}
+                      </p>
+                    ) : (
+                      <p className="text-sm text-slate-600">
+                        {order.direccion?.calle} {order.direccion?.numero || ''},
+                        {order.direccion?.zona ? ` ${order.direccion.zona},` : ''}{' '}
+                        {order.direccion?.ciudad}
+                      </p>
+                    )}
                   </div>
 
                   <div className="mt-2 flex flex-wrap gap-2">
