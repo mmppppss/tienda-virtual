@@ -12,7 +12,7 @@ import {
 import { supabase } from '../../lib/supabase'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
-import { useStoreSettings } from '../../hooks/useStoreSettings'
+import { FONT_OPTIONS, useStoreSettings } from '../../hooks/useStoreSettings'
 import { descuentoPorcentaje, precioFinal } from '../../lib/pricing'
 import {
   FORMATS,
@@ -26,7 +26,11 @@ import {
   HTML_TEMPLATE_KEY,
   applyTemplate,
   buildHtmlDocument,
+  collectAppStyles,
+  isMissingHtmlTemplateColumn,
   renderHtmlToCanvas,
+  resetHtmlPosterTemplate,
+  saveHtmlPosterTemplate,
 } from '../../lib/htmlPoster'
 
 const slugify = (value) =>
@@ -65,9 +69,14 @@ export function ImageGenerator() {
   const [status, setStatus] = useState(null)
   const [busy, setBusy] = useState(false)
   const [htmlTemplate, setHtmlTemplate] = useState(loadSavedTemplate)
+  const [appCss, setAppCss] = useState('')
+  const [previewScale, setPreviewScale] = useState(0.5)
+  const [savingTemplate, setSavingTemplate] = useState(false)
   const canvasRef = useRef(null)
   const htmlPreviewRef = useRef(null)
-  const { settings } = useStoreSettings()
+  const previewBoxRef = useRef(null)
+  const htmlHydratedRef = useRef(false)
+  const { settings, loading: settingsLoading, refresh } = useStoreSettings()
 
   useEffect(() => {
     fetchProducts()
@@ -139,6 +148,47 @@ export function ImageGenerator() {
     [settings, accentOverride]
   )
 
+  const fontFamily = useMemo(() => {
+    const font =
+      FONT_OPTIONS.find((item) => item.id === settings.fuente) || FONT_OPTIONS[0]
+    return font.family
+  }, [settings.fuente])
+
+  const themeCss = useMemo(() => {
+    const safeColor = (value, fallback) =>
+      /^#[0-9a-fA-F]{3,8}$/.test(String(value || '')) ? value : fallback
+    const primary = safeColor(brand.color_primario, '#2563EB')
+    const secondary = safeColor(brand.color_secundario, '#1E40AF')
+    const accent = safeColor(brand.color_acento, '#2563EB')
+    return `:root,body,.html-poster-root{--color-primary:${primary};--color-primary-dark:${secondary};--color-primary-light:${accent};--color-accent:${accent};--font-sans:${fontFamily};}body,.html-poster-root{font-family:${fontFamily};}`
+  }, [brand.color_primario, brand.color_secundario, brand.color_acento, fontFamily])
+
+  const fontHref = useMemo(() => {
+    const name = String(settings.fuente || '').trim()
+    if (!name) return ''
+    return `https://fonts.googleapis.com/css2?family=${encodeURIComponent(
+      name
+    )}:wght@400;500;600;700;800&display=swap`
+  }, [settings.fuente])
+
+  // Cargar la plantilla guardada en Supabase (si existe) al entrar.
+  useEffect(() => {
+    if (settingsLoading || htmlHydratedRef.current) return
+    htmlHydratedRef.current = true
+    const remote =
+      typeof settings.html_poster_template === 'string'
+        ? settings.html_poster_template
+        : ''
+    if (remote.trim()) {
+      setHtmlTemplate(remote)
+      try {
+        localStorage.setItem(HTML_TEMPLATE_KEY, remote)
+      } catch {
+        /* almacenamiento no disponible */
+      }
+    }
+  }, [settingsLoading, settings.html_poster_template])
+
   const templateData = useMemo(
     () => ({
       title: title || 'Producto destacado',
@@ -189,14 +239,71 @@ export function ImageGenerator() {
     }
   }, [mode, templateId, formatId, img, templateData, brand, loading, price, showPrice])
 
+  // Recolectar el CSS compilado de la app para aplicarlo dentro del iframe/SVG.
+  useEffect(() => {
+    if (mode !== 'html') return
+    const update = () => setAppCss(collectAppStyles({ force: true }))
+    update()
+    // Por si la hoja de estilos todavía no estaba disponible.
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(update).catch(() => {})
+    }
+  }, [mode])
+
+  // Escalar la vista previa HTML según el ancho disponible.
+  useEffect(() => {
+    if (mode !== 'html') return
+    const node = previewBoxRef.current
+    if (!node) return
+
+    const update = () => {
+      const availableWidth = node.clientWidth
+      if (!availableWidth) return
+      const availableHeight = Math.max(320, window.innerHeight * 0.68)
+      const scale = Math.min(
+        1,
+        availableWidth / format.w,
+        availableHeight / format.h
+      )
+      setPreviewScale(scale > 0 ? scale : 0.5)
+    }
+
+    update()
+    let observer = null
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(update)
+      observer.observe(node)
+    }
+    window.addEventListener('resize', update)
+
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', update)
+    }
+  }, [mode, format.w, format.h])
+
   // Render HTML preview in iframe
   useEffect(() => {
     if (mode !== 'html') return
     const iframe = htmlPreviewRef.current
     if (!iframe) return
-    const html = buildHtmlDocument(applyTemplate(htmlTemplate, templateData), format.w, format.h)
+    const html = buildHtmlDocument(
+      applyTemplate(htmlTemplate, templateData),
+      format.w,
+      format.h,
+      { styles: appCss, theme: themeCss, fontHref }
+    )
     iframe.srcdoc = html
-  }, [mode, htmlTemplate, templateData, format.w, format.h])
+  }, [
+    mode,
+    htmlTemplate,
+    templateData,
+    format.w,
+    format.h,
+    appCss,
+    themeCss,
+    fontHref,
+  ])
 
   const handleProductChange = (id) => {
     setProductId(id)
@@ -225,6 +332,8 @@ export function ImageGenerator() {
         width: format.w,
         height: format.h,
         data: templateData,
+        styles: collectAppStyles({ force: true }) || appCss,
+        theme: themeCss,
       })
     }
 
@@ -284,26 +393,67 @@ export function ImageGenerator() {
     }
   }
 
-  const saveHtmlTemplate = () => {
+  const saveHtmlTemplate = async () => {
+    setSavingTemplate(true)
+    setStatus(null)
+
     try {
       localStorage.setItem(HTML_TEMPLATE_KEY, htmlTemplate)
-      setStatus({ type: 'ok', text: 'Plantilla HTML guardada en este navegador.' })
     } catch {
-      setStatus({ type: 'error', text: 'No se pudo guardar la plantilla.' })
+      /* almacenamiento no disponible */
     }
+
+    const { error } = await saveHtmlPosterTemplate(htmlTemplate)
+
+    if (error) {
+      setStatus({
+        type: 'error',
+        text: isMissingHtmlTemplateColumn(error)
+          ? 'Plantilla guardada en este navegador. Para sincronizarla en todos los dispositivos, ejecutá supabase-migration-v6-html-template.sql en Supabase.'
+          : `Plantilla guardada en este navegador, pero no se pudo sincronizar: ${
+              error.message || 'error de conexión'
+            }.`,
+      })
+    } else {
+      if (refresh) await refresh()
+      setStatus({ type: 'ok', text: 'Plantilla guardada y sincronizada.' })
+    }
+
+    setSavingTemplate(false)
   }
 
-  const resetHtmlTemplate = () => {
+  const resetHtmlTemplate = async () => {
+    setSavingTemplate(true)
+    setStatus(null)
     setHtmlTemplate(DEFAULT_HTML_TEMPLATE)
+
     try {
       localStorage.removeItem(HTML_TEMPLATE_KEY)
     } catch {
-      /* ignore */
+      /* almacenamiento no disponible */
     }
-    setStatus({ type: 'ok', text: 'Plantilla HTML restablecida.' })
-  }
 
-  const activeFormat = FORMATS.find((item) => item.id === formatId) || FORMATS[0]
+    const { error } = await resetHtmlPosterTemplate()
+
+    if (error && !isMissingHtmlTemplateColumn(error)) {
+      setStatus({
+        type: 'error',
+        text: `Plantilla restablecida en este navegador, pero no se pudo sincronizar: ${
+          error.message || 'error de conexión'
+        }.`,
+      })
+    } else {
+      if (!error && refresh) await refresh()
+      setStatus({
+        type: 'ok',
+        text: isMissingHtmlTemplateColumn(error)
+          ? 'Plantilla restablecida en este navegador. Ejecutá supabase-migration-v6-html-template.sql para guardarla en Supabase.'
+          : 'Plantilla restablecida.',
+      })
+    }
+
+    setSavingTemplate(false)
+  }
 
   return (
     <div>
@@ -484,15 +634,34 @@ export function ImageGenerator() {
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono text-xs leading-5 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                 />
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="secondary" onClick={saveHtmlTemplate} className="inline-flex items-center gap-2">
-                    <Save size={15} /> Guardar plantilla
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={saveHtmlTemplate}
+                    disabled={savingTemplate}
+                    className="inline-flex items-center gap-2"
+                  >
+                    {savingTemplate ? (
+                      <Loader2 size={15} className="animate-spin" />
+                    ) : (
+                      <Save size={15} />
+                    )}
+                    {savingTemplate ? 'Guardando...' : 'Guardar plantilla'}
                   </Button>
-                  <Button type="button" variant="ghost" onClick={resetHtmlTemplate}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={resetHtmlTemplate}
+                    disabled={savingTemplate}
+                  >
                     Restablecer
                   </Button>
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  Nota: la exportación a PNG usa renderizado HTML (SVG). Para mejores resultados usá estilos inline y la imagen del producto.
+                  La plantilla se guarda en Supabase (se sincroniza en todos los
+                  dispositivos) y también en este navegador como respaldo. Podés
+                  usar clases de Tailwind que ya existan en la app; para máxima
+                  compatibilidad al exportar, usá estilos inline.
                 </p>
               </div>
             )}
@@ -504,46 +673,50 @@ export function ImageGenerator() {
             <div className="flex items-center justify-between gap-3 mb-4">
               <div>
                 <h2 className="font-semibold text-slate-800">Vista previa</h2>
-                <p className="text-xs text-slate-500">{activeFormat.label} · {activeFormat.w} × {activeFormat.h} px</p>
+                <p className="text-xs text-slate-500">{format.label} · {format.w} × {format.h} px</p>
               </div>
               <span className="text-xs text-slate-400 bg-slate-100 px-2 py-1 rounded-md">PNG</span>
             </div>
 
-            <div className="rounded-xl bg-slate-100 p-3 sm:p-5 flex items-center justify-center overflow-auto">
-              {mode === 'html' ? (
-                <div
-                  className="bg-white shadow-lg overflow-hidden"
-                  style={{
-                    width: activeFormat.w / 2,
-                    height: activeFormat.h / 2,
-                    maxWidth: '100%',
-                  }}
-                >
-                  <iframe
-                    ref={htmlPreviewRef}
-                    title="Vista previa HTML"
+            <div className="rounded-xl bg-slate-100 p-3 sm:p-5">
+              <div
+                ref={previewBoxRef}
+                className="flex w-full items-center justify-center overflow-auto"
+              >
+                {mode === 'html' ? (
+                  <div
+                    className="bg-white shadow-lg overflow-hidden"
                     style={{
-                      width: activeFormat.w,
-                      height: activeFormat.h,
-                      transform: 'scale(0.5)',
-                      transformOrigin: 'top left',
-                      border: 0,
-                      display: 'block',
+                      width: format.w * previewScale,
+                      height: format.h * previewScale,
+                    }}
+                  >
+                    <iframe
+                      ref={htmlPreviewRef}
+                      title="Vista previa HTML"
+                      style={{
+                        width: format.w,
+                        height: format.h,
+                        transform: `scale(${previewScale})`,
+                        transformOrigin: 'top left',
+                        border: 0,
+                        display: 'block',
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <canvas
+                    ref={canvasRef}
+                    className="bg-white shadow-lg"
+                    style={{
+                      width: 'auto',
+                      height: 'auto',
+                      maxWidth: '100%',
+                      maxHeight: '72vh',
                     }}
                   />
-                </div>
-              ) : (
-                <canvas
-                  ref={canvasRef}
-                  className="bg-white shadow-lg"
-                  style={{
-                    width: 'auto',
-                    height: 'auto',
-                    maxWidth: '100%',
-                    maxHeight: '72vh',
-                  }}
-                />
-              )}
+                )}
+              </div>
             </div>
 
             {/* Canvas oculto usado para exportar en modo HTML */}

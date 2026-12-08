@@ -1,8 +1,13 @@
+import { supabase } from './supabase'
+
 export const HTML_TEMPLATE_KEY = 'tienda-html-poster-template'
+export const HTML_TEMPLATE_COLUMN = 'html_poster_template'
+
+let appStylesCache = ''
 
 export const DEFAULT_HTML_TEMPLATE = `<div style="
   width:100%;height:100%;margin:0;box-sizing:border-box;
-  font-family: Inter, system-ui, sans-serif;
+  font-family: var(--font-sans, Inter, system-ui, sans-serif);
   background: linear-gradient(135deg, {{secondary}} 0%, {{primary}} 50%, {{accent}} 100%);
   color: white; display:flex; flex-direction:column; padding:56px;
   position:relative; overflow:hidden;
@@ -53,12 +58,61 @@ export function applyTemplate(template, data) {
   return String(template || '').replace(/\{\{\s*(\w+)\s*\}\}/g, (_, key) => map[key] ?? '')
 }
 
-export function buildHtmlDocument(html, width, height) {
+function cssForHtml(styles) {
+  // Evita que un `</style>` dentro del CSS rompa el documento.
+  return String(styles || '').replace(/<\/style/gi, '<\\/style')
+}
+
+function cssForSvg(styles) {
+  // En SVG el CSS va dentro de CDATA; hay que neutralizar el cierre de CDATA.
+  return String(styles || '').replace(/]]>/g, ']]]]><![CDATA[>')
+}
+
+export function collectAppStyles({ force = false } = {}) {
+  if (typeof document === 'undefined') return ''
+  if (appStylesCache && !force) return appStylesCache
+
+  const chunks = []
+  for (const sheet of Array.from(document.styleSheets)) {
+    if (sheet.disabled) continue
+    let rules = null
+    try {
+      rules = sheet.cssRules
+    } catch {
+      // Hojas de otro origen (ej. Google Fonts): no se pueden leer.
+      continue
+    }
+    if (!rules) continue
+    for (const rule of Array.from(rules)) {
+      try {
+        chunks.push(rule.cssText)
+      } catch {
+        /* regla ilegible, se omite */
+      }
+    }
+  }
+
+  appStylesCache = chunks.join('\n')
+  return appStylesCache
+}
+
+export function buildHtmlDocument(
+  html,
+  width,
+  height,
+  { styles = '', theme = '', fontHref = '' } = {}
+) {
+  const fontLink = fontHref
+    ? `<link rel="stylesheet" href="${fontHref}" />`
+    : ''
   return `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8" />
+${fontLink}
 <style>
+${cssForHtml(styles)}
+${cssForHtml(theme)}
   html, body { margin:0; padding:0; width:${width}px; height:${height}px; overflow:hidden; background:#fff; }
   * { box-sizing: border-box; }
 </style>
@@ -85,19 +139,25 @@ async function imageToDataUrl(url) {
   }
 }
 
-export async function renderHtmlToCanvas(canvas, { html, width, height, data }) {
+export async function renderHtmlToCanvas(
+  canvas,
+  { html, width, height, data, styles = '', theme = '' }
+) {
   const prepared = applyTemplate(html, {
     ...data,
     image: await imageToDataUrl(data.image),
   })
 
+  const svgStyles = `${theme}\n${styles}\nhtml,body{margin:0;padding:0;width:${width}px;height:${height}px;overflow:hidden;font-family:var(--font-sans,sans-serif);line-height:1.5}*{box-sizing:border-box}`
+
   // Renderizar HTML en SVG foreignObject -> imagen -> canvas.
+  // El CSS va en CDATA para que el SVG siga siendo XML válido.
   const blob = new Blob(
     [
       `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
     <foreignObject width="100%" height="100%">
-      <div xmlns="http://www.w3.org/1999/xhtml" style="width:${width}px;height:${height}px;margin:0;padding:0;overflow:hidden;">
-        <style>html,body{margin:0;padding:0;width:${width}px;height:${height}px;overflow:hidden}*{box-sizing:border-box}</style>
+      <div xmlns="http://www.w3.org/1999/xhtml" class="html-poster-root" style="width:${width}px;height:${height}px;margin:0;padding:0;overflow:hidden;font-family:var(--font-sans,sans-serif);line-height:1.5;">
+        <style><![CDATA[${cssForSvg(svgStyles)}]]></style>
         ${prepared}
       </div>
     </foreignObject>
@@ -122,4 +182,31 @@ export async function renderHtmlToCanvas(canvas, { html, width, height, data }) 
   } finally {
     URL.revokeObjectURL(url)
   }
+}
+
+export function isMissingHtmlTemplateColumn(error) {
+  if (!error) return false
+  const message = `${error.message || ''} ${error.details || ''} ${
+    error.hint || ''
+  }`.toLowerCase()
+  return (
+    error.code === 'PGRST204' ||
+    message.includes(HTML_TEMPLATE_COLUMN.toLowerCase())
+  )
+}
+
+export async function saveHtmlPosterTemplate(template) {
+  const { error } = await supabase.from('configuracion').upsert({
+    id: 1,
+    [HTML_TEMPLATE_COLUMN]: template,
+  })
+  return { error }
+}
+
+export async function resetHtmlPosterTemplate() {
+  const { error } = await supabase
+    .from('configuracion')
+    .update({ [HTML_TEMPLATE_COLUMN]: null })
+    .eq('id', 1)
+  return { error }
 }
