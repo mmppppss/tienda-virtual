@@ -17,7 +17,7 @@ import {
   precioFinal,
 } from '../../lib/pricing'
 
-const PER_PAGE = 6
+const PER_PAGE_OPTIONS = [4, 6, 8, 9, 12]
 
 const ACCENTS = [
   { name: 'Azul', value: '#2563eb' },
@@ -125,7 +125,10 @@ function CatalogPage({
 
       <div className="catalog-rule" />
 
-      <div className="catalog-grid">
+      <div
+        className="catalog-grid"
+        style={{ gridTemplateColumns: `repeat(${config.columns || 2}, minmax(0, 1fr))` }}
+      >
         {products.map((product) => {
           const category =
             categoryOptions.find((c) => c.slug === product.categoria)?.nombre ||
@@ -203,6 +206,8 @@ export function CatalogGenerator() {
     includeOutOfStock: false,
     includeInactive: false,
     accent: ACCENTS[0].value,
+    perPage: 6,
+    columns: 2,
   })
 
   useEffect(() => {
@@ -272,13 +277,17 @@ export function CatalogGenerator() {
     activeCategories,
   ])
 
+  const perPage = PER_PAGE_OPTIONS.includes(Number(config.perPage))
+    ? Number(config.perPage)
+    : 6
+
   const pages = useMemo(() => {
     const chunks = []
-    for (let i = 0; i < filteredProducts.length; i += PER_PAGE) {
-      chunks.push(filteredProducts.slice(i, i + PER_PAGE))
+    for (let i = 0; i < filteredProducts.length; i += perPage) {
+      chunks.push(filteredProducts.slice(i, i + perPage))
     }
     return chunks
-  }, [filteredProducts])
+  }, [filteredProducts, perPage])
 
   const totalPages = pages.length + (config.showCover ? 1 : 0)
 
@@ -429,6 +438,36 @@ export function CatalogGenerator() {
               checked={config.includeInactive}
               onChange={(value) => updateConfig('includeInactive', value)}
             />
+
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  Productos por página
+                </label>
+                <select
+                  value={config.perPage}
+                  onChange={(e) => updateConfig('perPage', Number(e.target.value))}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary bg-white"
+                >
+                  {PER_PAGE_OPTIONS.map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  Columnas
+                </label>
+                <select
+                  value={config.columns}
+                  onChange={(e) => updateConfig('columns', Number(e.target.value))}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary bg-white"
+                >
+                  <option value={2}>2 columnas</option>
+                  <option value={3}>3 columnas</option>
+                </select>
+              </div>
+            </div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl p-5">

@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { descuentoPorcentaje, precioFinal, stockDisponible } from '../lib/pricing'
+import { useStoreSettings } from './useStoreSettings'
 
 export const SITE_URL = 'https://mpps.qzz.io/tienda-virtual'
 export const DEFAULT_SEO_IMAGE =
@@ -40,8 +41,9 @@ export function useSEO({
   type = 'website',
   jsonLd,
 } = {}) {
+  const { settings } = useStoreSettings()
   const url = absoluteUrl(path || '/')
-  const ogImage = image || DEFAULT_SEO_IMAGE
+  const ogImage = image || settings?.icono_url || DEFAULT_SEO_IMAGE
   const json = jsonLd ? JSON.stringify(jsonLd) : ''
 
   useEffect(() => {

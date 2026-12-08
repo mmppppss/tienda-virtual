@@ -8,6 +8,21 @@ import {
 } from 'react'
 import { supabase } from '../lib/supabase'
 
+export const FONT_OPTIONS = [
+  { id: 'Inter', label: 'Inter', family: '"Inter", sans-serif' },
+  { id: 'Poppins', label: 'Poppins', family: '"Poppins", sans-serif' },
+  { id: 'Montserrat', label: 'Montserrat', family: '"Montserrat", sans-serif' },
+  { id: 'Nunito', label: 'Nunito', family: '"Nunito", sans-serif' },
+  { id: 'Lato', label: 'Lato', family: '"Lato", sans-serif' },
+  { id: 'Rubik', label: 'Rubik', family: '"Rubik", sans-serif' },
+  { id: 'DM Sans', label: 'DM Sans', family: '"DM Sans", sans-serif' },
+  { id: 'Outfit', label: 'Outfit', family: '"Outfit", sans-serif' },
+  { id: 'Plus Jakarta Sans', label: 'Plus Jakarta Sans', family: '"Plus Jakarta Sans", sans-serif' },
+  { id: 'Raleway', label: 'Raleway', family: '"Raleway", sans-serif' },
+  { id: 'Playfair Display', label: 'Playfair Display', family: '"Playfair Display", serif' },
+  { id: 'Libre Baskerville', label: 'Libre Baskerville', family: '"Libre Baskerville", serif' },
+]
+
 export const DEFAULT_STORE_SETTINGS = {
   nombre_tienda: 'Tienda',
   descripcion: 'Los mejores productos al mejor precio',
@@ -16,6 +31,7 @@ export const DEFAULT_STORE_SETTINGS = {
   color_secundario: '#1E40AF',
   color_acento: '#2563EB',
   sitio_web: 'mpps.qzz.io/tienda-virtual',
+  fuente: 'Inter',
 }
 
 const StoreSettingsContext = createContext(null)
@@ -29,18 +45,56 @@ function applyTheme(settings) {
   root.style.setProperty('--color-accent', settings.color_acento)
 }
 
-function applyFavicon(url) {
+function applyFont(fontName) {
   if (typeof document === 'undefined') return
-  let link = document.querySelector('link[rel~="icon"]')
+  const font = FONT_OPTIONS.find((item) => item.id === fontName) || FONT_OPTIONS[0]
+  const family = font.family
+  document.documentElement.style.setProperty('--font-sans', family)
+  document.body.style.fontFamily = family
+
+  // Cargar desde Google Fonts (Inter ya viene en index.html, pero lo dejamos por si cambia).
+  const id = `gf-${font.id.replace(/\s+/g, '-').toLowerCase()}`
+  const href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(font.id)}:wght@400;500;600;700;800&display=swap`
+  let link = document.getElementById(id)
   if (!link) {
+    // quitar links previos de fuentes dinámicas
+    document.head.querySelectorAll('link[data-dynamic-font="1"]').forEach((el) => el.remove())
     link = document.createElement('link')
-    link.setAttribute('rel', 'icon')
+    link.id = id
+    link.rel = 'stylesheet'
+    link.dataset.dynamicFont = '1'
+    link.href = href
     document.head.appendChild(link)
   }
-  link.setAttribute(
-    'href',
-    url || `${import.meta.env.BASE_URL.replace(/\/$/, '')}/favicon.svg`
-  )
+}
+
+function applyFavicon(url) {
+  if (typeof document === 'undefined') return
+  const href = url || `${import.meta.env.BASE_URL.replace(/\/$/, '')}/favicon.svg`
+
+  const ensure = (rel, extra = {}) => {
+    let link = document.head.querySelector(`link[rel="${rel}"]`)
+    if (!link) {
+      link = document.createElement('link')
+      link.setAttribute('rel', rel)
+      document.head.appendChild(link)
+    }
+    Object.entries(extra).forEach(([k, v]) => link.setAttribute(k, v))
+    link.setAttribute('href', href)
+    return link
+  }
+
+  // quitar iconos previos que puedan quedar (ej. vite.svg)
+  document.head
+    .querySelectorAll('link[rel~="icon"]')
+    .forEach((el) => {
+      el.setAttribute('href', href)
+      if (url) el.removeAttribute('type')
+    })
+
+  ensure('icon')
+  ensure('shortcut icon')
+  ensure('apple-touch-icon')
 }
 
 export function StoreSettingsProvider({ children }) {
@@ -67,6 +121,7 @@ export function StoreSettingsProvider({ children }) {
 
   useEffect(() => {
     applyTheme(settings)
+    applyFont(settings.fuente)
     applyFavicon(settings.icono_url)
   }, [settings])
 

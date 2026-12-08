@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react'
-import { CheckCircle2, Loader2, Palette, Save, Store } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { CheckCircle2, ImagePlus, Loader2, Palette, Save, Store, Upload } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import {
   DEFAULT_STORE_SETTINGS,
+  FONT_OPTIONS,
   useStoreSettings,
 } from '../../hooks/useStoreSettings'
+import { uploadProductImage, validateImageFile } from '../../lib/storage'
 
 function ColorField({ label, value, onChange }) {
   const safeValue = /^#[0-9a-fA-F]{6}$/.test(value) ? value : '#000000'
@@ -45,12 +47,22 @@ const isMissingTable = (error) =>
         ))
   )
 
+const isMissingColumn = (error, column) =>
+  Boolean(
+    error &&
+      (error.code === 'PGRST204' ||
+        error.code === '42703' ||
+        new RegExp(column, 'i').test(`${error.message} ${error.details}`))
+  )
+
 export function StoreSettings() {
   const { settings, refresh } = useStoreSettings()
   const [form, setForm] = useState(settings)
   const [saving, setSaving] = useState(false)
+  const [uploadingLogo, setUploadingLogo] = useState(false)
   const [status, setStatus] = useState(null)
   const [migrationMissing, setMigrationMissing] = useState(false)
+  const logoInputRef = useRef(null)
 
   useEffect(() => {
     setForm(settings)
@@ -80,12 +92,37 @@ export function StoreSettings() {
     setStatus(null)
   }
 
+  const handleLogoUpload = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+
+    const validation = validateImageFile(file)
+    if (validation) {
+      setStatus({ type: 'error', text: validation })
+      return
+    }
+
+    setUploadingLogo(true)
+    setStatus(null)
+    const result = await uploadProductImage(file, `logo-${form.nombre_tienda || 'tienda'}`)
+    setUploadingLogo(false)
+
+    if (result.error) {
+      setStatus({ type: 'error', text: result.error })
+      return
+    }
+
+    setForm((prev) => ({ ...prev, icono_url: result.url }))
+    setStatus({ type: 'ok', text: 'Logo subido. Guardá la configuración para aplicarlo.' })
+  }
+
   const handleSubmit = async (event) => {
     event.preventDefault()
     setSaving(true)
     setStatus(null)
 
-    const payload = {
+    const base = {
       id: 1,
       nombre_tienda: (form.nombre_tienda || '').trim() || 'Tienda',
       descripcion: (form.descripcion || '').trim(),
@@ -97,7 +134,24 @@ export function StoreSettings() {
       actualizado_en: new Date().toISOString(),
     }
 
-    const { error } = await supabase.from('configuracion').upsert(payload)
+    let { error } = await supabase
+      .from('configuracion')
+      .upsert({ ...base, fuente: form.fuente || 'Inter' })
+
+    // Compatibilidad si aún no existe la columna "fuente".
+    if (error && isMissingColumn(error, 'fuente')) {
+      const retry = await supabase.from('configuracion').upsert(base)
+      error = retry.error
+      if (!error) {
+        await refresh()
+        setStatus({
+          type: 'ok',
+          text: 'Configuración guardada (la fuente se aplicará cuando ejecutes la migración v4).',
+        })
+        setSaving(false)
+        return
+      }
+    }
 
     if (error) {
       setStatus({
@@ -157,17 +211,71 @@ export function StoreSettings() {
             required
           />
 
-          <Input
-            label="URL del icono o logo"
-            name="icono_url"
-            type="url"
-            value={form.icono_url || ''}
-            onChange={handleChange}
-            placeholder="https://.../logo.png"
-          />
-          <p className="-mt-3 text-xs text-slate-400">
-            Si lo dejás vacío, se usa el icono de tienda predeterminado.
-          </p>
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Logo / icono de la tienda
+            </label>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+                <div className="w-20 h-20 bg-white border border-slate-200 rounded-xl overflow-hidden flex items-center justify-center flex-shrink-0">
+                  {form.icono_url ? (
+                    <img
+                      src={form.icono_url}
+                      alt="Logo de la tienda"
+                      className="w-full h-full object-contain p-1"
+                    />
+                  ) : (
+                    <div className="text-slate-400">
+                      <ImagePlus size={24} />
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex-1 min-w-0 space-y-3">
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      ref={logoInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml"
+                      className="hidden"
+                      onChange={handleLogoUpload}
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => logoInputRef.current?.click()}
+                      disabled={uploadingLogo}
+                      className="inline-flex items-center gap-2"
+                    >
+                      {uploadingLogo ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
+                      {uploadingLogo ? 'Subiendo…' : 'Subir logo'}
+                    </Button>
+                    {form.icono_url && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => setForm((prev) => ({ ...prev, icono_url: '' }))}
+                        className="text-slate-500"
+                      >
+                        Quitar
+                      </Button>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    Se usa en la barra superior, el panel admin, el favicon y las imágenes promocionales.
+                  </p>
+                  <Input
+                    label="O pegá una URL"
+                    name="icono_url"
+                    type="url"
+                    value={form.icono_url || ''}
+                    onChange={handleChange}
+                    placeholder="https://..."
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
 
           <div>
             <label className="mb-1 block text-sm font-medium text-slate-700">
@@ -184,6 +292,27 @@ export function StoreSettings() {
             />
             <p className="mt-1 text-xs text-slate-400">
               También se usa como meta descripción para buscadores.
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Fuente (Google Fonts)
+            </label>
+            <select
+              name="fuente"
+              value={form.fuente || 'Inter'}
+              onChange={handleChange}
+              className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary bg-white"
+            >
+              {FONT_OPTIONS.map((font) => (
+                <option key={font.id} value={font.id}>
+                  {font.label}
+                </option>
+              ))}
+            </select>
+            <p className="mt-2 text-sm text-slate-500" style={{ fontFamily: (FONT_OPTIONS.find((f) => f.id === (form.fuente || 'Inter')) || FONT_OPTIONS[0]).family }}>
+              Vista previa: {form.nombre_tienda || 'Tienda'} — Los mejores productos al mejor precio.
             </p>
           </div>
 
@@ -264,7 +393,7 @@ export function StoreSettings() {
             </p>
           </div>
 
-          <div className="overflow-hidden rounded-xl border border-slate-200">
+          <div className="overflow-hidden rounded-xl border border-slate-200" style={{ fontFamily: (FONT_OPTIONS.find((f) => f.id === (form.fuente || 'Inter')) || FONT_OPTIONS[0]).family }}>
             <div className="flex items-center justify-between px-4 py-3">
               <div
                 className="flex items-center gap-2 font-bold"

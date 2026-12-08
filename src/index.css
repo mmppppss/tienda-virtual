@@ -6,10 +6,11 @@
   --color-primary-light: #3B82F6;
   --color-success: #22C55E;
   --color-error: #EF4444;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
 body {
-  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
   color: #1E293B;
   background-color: #FFFFFF;
 }
@@ -244,14 +245,15 @@ body {
   flex-direction: column;
   overflow: hidden;
   border: 1px solid #e2e8f0;
-  border-radius: 3mm;
+  border-radius: 4mm;
   background: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
 .catalog-item-media {
   position: relative;
   height: 62mm;
-  background: #f1f5f9;
+  background: linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
 }
 
 .catalog-item-media img {
@@ -260,6 +262,15 @@ body {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.catalog-item-media::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 40%;
+  background: linear-gradient(to top, rgba(15, 23, 42, 0.18), transparent);
+  pointer-events: none;
 }
 
 .catalog-item-placeholder {
@@ -283,11 +294,23 @@ body {
 }
 
 .catalog-item-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5mm;
   color: var(--cat-accent);
   font-size: 6.5pt;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
+}
+
+.catalog-item-cat::before {
+  content: '';
+  width: 1.5mm;
+  height: 1.5mm;
+  border-radius: 999px;
+  background: var(--cat-accent);
+  flex-shrink: 0;
 }
 
 .catalog-item-name {
@@ -314,10 +337,11 @@ body {
 
 .catalog-item-price {
   margin: auto 0 0;
-  padding-top: 1.5mm;
-  color: #0f172a;
-  font-size: 10.5pt;
-  font-weight: 700;
+  padding-top: 2mm;
+  color: var(--cat-accent);
+  font-size: 11pt;
+  font-weight: 800;
+  letter-spacing: -0.01em;
 }
 
 .catalog-item-off {

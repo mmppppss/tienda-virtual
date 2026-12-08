@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
+  Code2,
   Download,
   Image as ImageIcon,
   Loader2,
+  Save,
   Share2,
   Sparkles,
 } from 'lucide-react'
@@ -19,6 +21,13 @@ import {
   money,
   renderPoster,
 } from '../../lib/posterTemplates'
+import {
+  DEFAULT_HTML_TEMPLATE,
+  HTML_TEMPLATE_KEY,
+  applyTemplate,
+  buildHtmlDocument,
+  renderHtmlToCanvas,
+} from '../../lib/htmlPoster'
 
 const slugify = (value) =>
   String(value || 'producto')
@@ -29,9 +38,18 @@ const slugify = (value) =>
     .replace(/(^-|-$)/g, '')
     .slice(0, 48)
 
+function loadSavedTemplate() {
+  try {
+    return localStorage.getItem(HTML_TEMPLATE_KEY) || DEFAULT_HTML_TEMPLATE
+  } catch {
+    return DEFAULT_HTML_TEMPLATE
+  }
+}
+
 export function ImageGenerator() {
   const [products, setProducts] = useState([])
   const [loading, setLoading] = useState(true)
+  const [mode, setMode] = useState('plantilla') // plantilla | html
   const [productId, setProductId] = useState('')
   const [templateId, setTemplateId] = useState('oferta')
   const [formatId, setFormatId] = useState('post')
@@ -39,27 +57,33 @@ export function ImageGenerator() {
   const [subtitle, setSubtitle] = useState('')
   const [price, setPrice] = useState('')
   const [badge, setBadge] = useState('')
+  const [showPrice, setShowPrice] = useState(true)
+  const [showBadge, setShowBadge] = useState(true)
+  const [accentOverride, setAccentOverride] = useState('')
   const [img, setImg] = useState(null)
-  const [imgState, setImgState] = useState('none')
+  const [imgState, setImgState] = useState('idle')
   const [status, setStatus] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [htmlTemplate, setHtmlTemplate] = useState(loadSavedTemplate)
   const canvasRef = useRef(null)
+  const htmlPreviewRef = useRef(null)
   const { settings } = useStoreSettings()
 
   useEffect(() => {
-    let active = true
+    fetchProducts()
+  }, [])
 
-    const fetchProducts = async () => {
-      const { data } = await supabase
-        .from('productos')
-        .select('*')
-        .eq('activo', true)
-        .order('nombre')
+  const fetchProducts = async () => {
+    const { data } = await supabase
+      .from('productos')
+      .select('*')
+      .eq('activo', true)
+      .order('nombre')
 
-      if (!active) return
-      const list = data || []
-      setProducts(list)
+    const list = data || []
+    setProducts(list)
 
+    if (list.length > 0) {
       const initial = list.find((item) => item.imagen_url) || list[0]
       if (initial) {
         setProductId(initial.id)
@@ -69,43 +93,27 @@ export function ImageGenerator() {
         const descuento = descuentoPorcentaje(initial)
         setBadge(descuento > 0 ? `-${descuento}%` : '')
       }
-      setLoading(false)
     }
 
-    fetchProducts()
-    return () => {
-      active = false
-    }
-  }, [])
+    setLoading(false)
+  }
 
-  const product = useMemo(
+  const selectedProduct = useMemo(
     () => products.find((item) => item.id === productId) || null,
     [products, productId]
-  )
-
-  const template = useMemo(
-    () => TEMPLATES.find((item) => item.id === templateId) || TEMPLATES[0],
-    [templateId]
-  )
-
-  const format = useMemo(
-    () => FORMATS.find((item) => item.id === formatId) || FORMATS[0],
-    [formatId]
   )
 
   useEffect(() => {
     let active = true
 
-    if (!product?.imagen_url) {
+    if (!selectedProduct?.imagen_url) {
       setImg(null)
-      setImgState('none')
-      return () => {
-        active = false
-      }
+      setImgState('idle')
+      return
     }
 
     setImgState('loading')
-    loadImage(product.imagen_url)
+    loadImage(selectedProduct.imagen_url)
       .then((image) => {
         if (!active) return
         setImg(image)
@@ -120,24 +128,53 @@ export function ImageGenerator() {
     return () => {
       active = false
     }
-  }, [product?.imagen_url])
+  }, [selectedProduct?.id, selectedProduct?.imagen_url])
 
+  const format = FORMATS.find((item) => item.id === formatId) || FORMATS[0]
+  const brand = useMemo(
+    () => ({
+      ...settings,
+      color_acento: accentOverride || settings.color_acento,
+    }),
+    [settings, accentOverride]
+  )
+
+  const templateData = useMemo(
+    () => ({
+      title: title || 'Producto destacado',
+      subtitle: subtitle || '',
+      price: showPrice ? money(price) : '',
+      badge: showBadge ? badge || (TEMPLATES.find((t) => t.id === templateId)?.badge ?? '') : '',
+      image: selectedProduct?.imagen_url || '',
+      brand: (settings.nombre_tienda || 'Tienda').toUpperCase(),
+      site: String(settings.sitio_web || 'mpps.qzz.io/tienda-virtual')
+        .replace(/^https?:\/\//i, '')
+        .replace(/\/$/, ''),
+      primary: brand.color_primario,
+      secondary: brand.color_secundario,
+      accent: brand.color_acento,
+    }),
+    [title, subtitle, price, badge, showPrice, showBadge, selectedProduct, settings, brand, templateId]
+  )
+
+  // Render plantilla canvas
   useEffect(() => {
+    if (mode !== 'plantilla') return
     const canvas = canvasRef.current
-    if (!canvas || loading) return undefined
-
+    if (!canvas) return
     let active = true
+
     const draw = () => {
       if (!active) return
       renderPoster(canvas, {
         templateId,
         formatId,
         img,
-        title,
-        subtitle,
-        price,
-        badge,
-        brand: settings,
+        title: templateData.title,
+        subtitle: templateData.subtitle,
+        price: templateData.price,
+        badge: templateData.badge,
+        brand,
       })
     }
 
@@ -149,17 +186,16 @@ export function ImageGenerator() {
     return () => {
       active = false
     }
-  }, [
-    templateId,
-    formatId,
-    img,
-    title,
-    subtitle,
-    price,
-    badge,
-    loading,
-    settings,
-  ])
+  }, [mode, templateId, formatId, img, templateData, brand, loading])
+
+  // Render HTML preview in iframe
+  useEffect(() => {
+    if (mode !== 'html') return
+    const iframe = htmlPreviewRef.current
+    if (!iframe) return
+    const html = buildHtmlDocument(applyTemplate(htmlTemplate, templateData), format.w, format.h)
+    iframe.srcdoc = html
+  }, [mode, htmlTemplate, templateData, format.w, format.h])
 
   const handleProductChange = (id) => {
     setProductId(id)
@@ -173,37 +209,46 @@ export function ImageGenerator() {
     setStatus(null)
   }
 
-  const filename = `promo-${slugify(title)}-${templateId}-${formatId}.png`
+  const fileName = () => {
+    const base = slugify(title || selectedProduct?.nombre || 'producto')
+    return `${base}-${templateId}-${formatId}.png`
+  }
 
-  const toBlob = () =>
-    new Promise((resolve, reject) => {
-      const canvas = canvasRef.current
-      if (!canvas) {
-        reject(new Error('Sin lienzo'))
-        return
-      }
+  const getCanvasBlob = async () => {
+    const canvas = canvasRef.current
+    if (!canvas) throw new Error('No se pudo generar la imagen.')
+
+    if (mode === 'html') {
+      await renderHtmlToCanvas(canvas, {
+        html: htmlTemplate,
+        width: format.w,
+        height: format.h,
+        data: templateData,
+      })
+    }
+
+    return await new Promise((resolve, reject) => {
       canvas.toBlob((blob) => {
         if (blob) resolve(blob)
-        else reject(new Error('Sin imagen'))
+        else reject(new Error('No se pudo generar la imagen.'))
       }, 'image/png')
     })
+  }
 
   const handleDownload = async () => {
     setBusy(true)
     setStatus(null)
     try {
-      const blob = await toBlob()
+      const blob = await getCanvasBlob()
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
-      link.download = filename
-      document.body.appendChild(link)
+      link.download = fileName()
       link.click()
-      link.remove()
-      setTimeout(() => URL.revokeObjectURL(url), 1000)
-      setStatus({ type: 'ok', text: 'Imagen descargada en PNG.' })
-    } catch {
-      setStatus({ type: 'error', text: 'No se pudo descargar la imagen.' })
+      URL.revokeObjectURL(url)
+      setStatus({ type: 'ok', text: 'Imagen descargada.' })
+    } catch (error) {
+      setStatus({ type: 'error', text: error.message || 'No se pudo descargar la imagen.' })
     } finally {
       setBusy(false)
     }
@@ -213,244 +258,299 @@ export function ImageGenerator() {
     setBusy(true)
     setStatus(null)
     try {
-      const blob = await toBlob()
-      const file = new File([blob], filename, { type: 'image/png' })
+      const blob = await getCanvasBlob()
+      const file = new File([blob], fileName(), { type: 'image/png' })
+      const text = `${title || selectedProduct?.nombre || 'Producto'}${showPrice && price ? ` — ${money(price)}` : ''}`
 
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: title || 'Promo de la tienda',
-          text: `${title || 'Producto'} — ${money(price)}`,
-        })
-        setStatus({ type: 'ok', text: 'Imagen compartida.' })
-        return
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: title || 'Producto', text })
+        setStatus({ type: 'ok', text: 'Listo para compartir.' })
+      } else {
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = fileName()
+        link.click()
+        URL.revokeObjectURL(url)
+        setStatus({ type: 'ok', text: 'Tu navegador no soporta compartir. Se descargó la imagen.' })
       }
-
-      if (navigator.clipboard?.write && typeof ClipboardItem !== 'undefined') {
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
-        setStatus({
-          type: 'info',
-          text: 'Tu navegador no comparte archivos. Copié la imagen al portapapeles: pegala en WhatsApp o redes.',
-        })
-        return
-      }
-
-      setStatus({
-        type: 'error',
-        text: 'Tu navegador no permite compartir archivos. Usá "Descargar PNG".',
-      })
     } catch (error) {
-      if (error?.name === 'AbortError') return
-      setStatus({ type: 'error', text: 'No se pudo compartir. Probá descargando la imagen.' })
+      if (error?.name !== 'AbortError') {
+        setStatus({ type: 'error', text: 'No se pudo compartir la imagen.' })
+      }
     } finally {
       setBusy(false)
     }
   }
 
-  const statusClass =
-    status?.type === 'ok'
-      ? 'text-emerald-600'
-      : status?.type === 'error'
-        ? 'text-red-600'
-        : 'text-slate-600'
+  const saveHtmlTemplate = () => {
+    try {
+      localStorage.setItem(HTML_TEMPLATE_KEY, htmlTemplate)
+      setStatus({ type: 'ok', text: 'Plantilla HTML guardada en este navegador.' })
+    } catch {
+      setStatus({ type: 'error', text: 'No se pudo guardar la plantilla.' })
+    }
+  }
+
+  const resetHtmlTemplate = () => {
+    setHtmlTemplate(DEFAULT_HTML_TEMPLATE)
+    try {
+      localStorage.removeItem(HTML_TEMPLATE_KEY)
+    } catch {
+      /* ignore */
+    }
+    setStatus({ type: 'ok', text: 'Plantilla HTML restablecida.' })
+  }
+
+  const activeFormat = FORMATS.find((item) => item.id === formatId) || FORMATS[0]
 
   return (
     <div>
-      <div className="mb-6 flex items-start gap-3">
-        <span className="rounded-xl bg-primary/10 text-primary p-2.5">
-          <ImageIcon size={22} />
-        </span>
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Generador de imágenes</h1>
-          <p className="text-slate-500">
-            Creá placas promocionales con estilos listos para publicar y compartir.
-          </p>
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex items-start gap-3">
+          <span className="rounded-xl bg-primary/10 text-primary p-2.5">
+            <Sparkles size={22} />
+          </span>
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">Generador de imágenes</h1>
+            <p className="text-slate-500">
+              Crea una placa promocional con foto, precio y estilo listo para redes.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex gap-2">
+          <Button variant="secondary" onClick={handleShare} disabled={busy || loading} className="inline-flex items-center gap-2">
+            {busy ? <Loader2 size={18} className="animate-spin" /> : <Share2 size={18} />}
+            Compartir
+          </Button>
+          <Button onClick={handleDownload} disabled={busy || loading} className="inline-flex items-center gap-2">
+            {busy ? <Loader2 size={18} className="animate-spin" /> : <Download size={18} />}
+            Descargar PNG
+          </Button>
         </div>
       </div>
 
-      {loading ? (
-        <div className="flex items-center gap-2 text-slate-500">
-          <Loader2 className="animate-spin" size={18} />
-          Cargando productos…
-        </div>
-      ) : products.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-6 text-slate-500">
-          Todavía no hay productos activos para generar imágenes.
-        </div>
-      ) : (
-        <div className="grid gap-6 xl:grid-cols-[400px_minmax(0,1fr)]">
-          <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5">
+      <div className="grid grid-cols-1 xl:grid-cols-[420px_minmax(0,1fr)] gap-6 items-start">
+        <div className="space-y-5">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+            <div className="flex items-center gap-2">
+              <ImageIcon size={18} className="text-primary" />
+              <h2 className="font-semibold text-slate-800">Producto</h2>
+            </div>
+
+            {loading ? (
+              <p className="text-sm text-slate-500">Cargando productos...</p>
+            ) : products.length === 0 ? (
+              <p className="text-sm text-slate-500">No hay productos activos para generar imágenes.</p>
+            ) : (
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">Elegí un producto</label>
+                <select
+                  value={productId}
+                  onChange={(e) => handleProductChange(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary bg-white"
+                >
+                  {products.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.nombre} — {money(precioFinal(item))}
+                      {descuentoPorcentaje(item) > 0 ? ` (-${descuentoPorcentaje(item)}%)` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <Input label="Título" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Nombre del producto" maxLength={60} />
             <div>
-              <label className="text-sm font-semibold text-slate-800" htmlFor="promo-product">
-                Producto
+              <label className="block text-sm font-medium text-slate-700 mb-1">Subtítulo (opcional)</label>
+              <textarea
+                value={subtitle}
+                onChange={(e) => setSubtitle(e.target.value)}
+                rows={2}
+                maxLength={90}
+                placeholder="Ej. Nuevo ingreso, talles S a XL, edición limitada..."
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <Input label="Precio (Bs)" type="number" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
+              <Input label="Etiqueta" value={badge} onChange={(e) => setBadge(e.target.value)} placeholder="OFERTA" maxLength={24} />
+            </div>
+
+            <div className="flex flex-wrap gap-4 text-sm">
+              <label className="inline-flex items-center gap-2 text-slate-700">
+                <input type="checkbox" checked={showPrice} onChange={(e) => setShowPrice(e.target.checked)} />
+                Mostrar precio
               </label>
-              <select
-                id="promo-product"
-                value={productId}
-                onChange={(event) => handleProductChange(event.target.value)}
-                className="mt-2 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-              >
-                {products.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.nombre} — {money(precioFinal(item))}
-                    {descuentoPorcentaje(item) > 0
-                      ? ` (-${descuentoPorcentaje(item)}%)`
-                      : ''}
-                  </option>
-                ))}
-              </select>
-              <p className="mt-1.5 text-xs text-slate-400">
-                Se usa la foto del producto. Si no tiene, se muestra un fondo de reserva.
+              <label className="inline-flex items-center gap-2 text-slate-700">
+                <input type="checkbox" checked={showBadge} onChange={(e) => setShowBadge(e.target.checked)} />
+                Mostrar etiqueta
+              </label>
+            </div>
+
+            {imgState === 'error' && (
+              <p className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
+                No se pudo cargar la foto del producto. La imagen se generará sin foto.
               </p>
+            )}
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+            <h2 className="font-semibold text-slate-800">Modo</h2>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setMode('plantilla')}
+                className={`rounded-lg px-3 py-2 text-sm font-medium border ${mode === 'plantilla' ? 'bg-primary text-white border-primary' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+              >
+                Plantillas
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode('html')}
+                className={`rounded-lg px-3 py-2 text-sm font-medium border inline-flex items-center justify-center gap-2 ${mode === 'html' ? 'bg-primary text-white border-primary' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}
+              >
+                <Code2 size={15} /> HTML avanzado
+              </button>
             </div>
 
             <div>
-              <span className="text-sm font-semibold text-slate-800">Formato</span>
-              <div className="mt-2 grid grid-cols-2 gap-2">
+              <p className="text-sm font-medium text-slate-700 mb-2">Formato</p>
+              <div className="grid grid-cols-2 gap-2">
                 {FORMATS.map((item) => (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => setFormatId(item.id)}
-                    className={`rounded-lg border px-3 py-2 text-left transition-colors ${
-                      formatId === item.id
-                        ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
-                        : 'border-slate-200 hover:border-slate-300'
-                    }`}
+                    className={`rounded-lg border px-3 py-2 text-left transition-colors ${formatId === item.id ? 'border-primary bg-primary/5 text-primary' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
                   >
-                    <span className="block text-sm font-medium text-slate-800">{item.label}</span>
-                    <span className="block text-[11px] text-slate-400">{item.hint}</span>
+                    <span className="block text-sm font-medium">{item.label}</span>
+                    <span className="block text-xs opacity-70">{item.hint}</span>
                   </button>
                 ))}
               </div>
             </div>
 
-            <div>
-              <span className="text-sm font-semibold text-slate-800">Estilo</span>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                {TEMPLATES.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setTemplateId(item.id)}
-                    className={`rounded-xl border p-2 text-left transition-colors ${
-                      templateId === item.id
-                        ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
-                        : 'border-slate-200 hover:border-slate-300'
-                    }`}
-                  >
-                    <span
-                      className="block h-14 w-full rounded-lg"
-                      style={{ background: item.preview }}
-                    />
-                    <span className="mt-2 flex items-center justify-between">
-                      <span className="text-sm font-medium text-slate-800">{item.name}</span>
-                      {templateId === item.id && <Check size={14} className="text-primary" />}
-                    </span>
-                    <span className="block text-[11px] text-slate-400">{item.desc}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+            {mode === 'plantilla' ? (
+              <>
 
-            <div className="space-y-3 border-t border-slate-100 pt-4">
-              <Input
-                label="Título"
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                maxLength={80}
-                placeholder="Nombre del producto"
-              />
-              <Input
-                label="Subtítulo"
-                value={subtitle}
-                onChange={(event) => setSubtitle(event.target.value)}
-                maxLength={120}
-                placeholder="Ej. Tela suave, talla única"
-              />
-              <div className="grid grid-cols-2 gap-3">
-                <Input
-                  label="Precio (Bs)"
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={price}
-                  onChange={(event) => setPrice(event.target.value)}
-                />
-                <Input
-                  label="Etiqueta"
-                  value={badge}
-                  onChange={(event) => setBadge(event.target.value)}
-                  maxLength={24}
-                  placeholder={template.badge}
-                />
-              </div>
-            </div>
-          </div>
+                <div>
+                  <p className="text-sm font-medium text-slate-700 mb-2">Plantilla</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {TEMPLATES.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setTemplateId(item.id)}
+                        className={`relative rounded-lg border p-2 text-left transition-all ${templateId === item.id ? 'border-primary ring-2 ring-primary/20' : 'border-slate-200 hover:border-slate-300'}`}
+                      >
+                        <div className="h-14 rounded-md mb-2" style={{ background: item.preview }} />
+                        <span className="block text-sm font-medium text-slate-800">{item.name}</span>
+                        <span className="block text-[11px] text-slate-500">{item.desc}</span>
+                        {templateId === item.id && (
+                          <span className="absolute top-2 right-2 w-5 h-5 rounded-full bg-primary text-white flex items-center justify-center">
+                            <Check size={12} />
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 xl:sticky xl:top-8 xl:self-start">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <div>
-                <h2 className="font-semibold text-slate-900">Vista previa</h2>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Color de acento (opcional)</label>
+                  <div className="flex items-center gap-2">
+                    <input type="color" value={accentOverride || settings.color_acento || '#2563EB'} onChange={(e) => setAccentOverride(e.target.value)} className="h-10 w-12 rounded border border-slate-200 bg-white p-1" />
+                    <input type="text" value={accentOverride} onChange={(e) => setAccentOverride(e.target.value)} placeholder={settings.color_acento || '#2563EB'} className="flex-1 px-3 py-2 border border-slate-200 rounded-lg text-sm font-mono" />
+                    {accentOverride && (
+                      <button type="button" onClick={() => setAccentOverride('')} className="text-sm text-slate-500 hover:text-slate-700">Usar el de la tienda</button>
+                    )}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="space-y-3">
                 <p className="text-xs text-slate-500">
-                  {format.w} × {format.h} px · PNG
+                  Editá el HTML de la plantilla. Placeholders: <code>{'{{title}}'}</code>, <code>{'{{subtitle}}'}</code>, <code>{'{{price}}'}</code>, <code>{'{{badge}}'}</code>, <code>{'{{image}}'}</code>, <code>{'{{brand}}'}</code>, <code>{'{{site}}'}</code>, <code>{'{{primary}}'}</code>, <code>{'{{secondary}}'}</code>, <code>{'{{accent}}'}</code>.
+                </p>
+                <textarea
+                  value={htmlTemplate}
+                  onChange={(e) => setHtmlTemplate(e.target.value)}
+                  rows={16}
+                  spellCheck={false}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono text-xs leading-5 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="secondary" onClick={saveHtmlTemplate} className="inline-flex items-center gap-2">
+                    <Save size={15} /> Guardar plantilla
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={resetHtmlTemplate}>
+                    Restablecer
+                  </Button>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Nota: la exportación a PNG usa renderizado HTML (SVG). Para mejores resultados usá estilos inline y la imagen del producto.
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-                <Sparkles size={13} />
-                {template.name}
-              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="min-w-0">
+          <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 className="font-semibold text-slate-800">Vista previa</h2>
+                <p className="text-xs text-slate-500">{activeFormat.label} · {activeFormat.w} × {activeFormat.h} px</p>
+              </div>
+              <span className="text-xs text-slate-400 bg-slate-100 px-2 py-1 rounded-md">PNG</span>
             </div>
 
-            <div className="relative flex justify-center rounded-xl bg-slate-100 p-4">
-              <canvas
-                ref={canvasRef}
-                className="block h-auto w-full rounded-lg shadow-lg"
-                style={{ maxWidth: format.id === 'story' ? 320 : 460 }}
-              />
-              {imgState === 'loading' && (
-                <div className="absolute inset-4 flex items-center justify-center rounded-lg bg-slate-100/70 text-slate-500">
-                  <Loader2 className="animate-spin" size={22} />
+            <div className="rounded-xl bg-slate-100 p-3 sm:p-5 flex justify-center overflow-auto">
+              {mode === 'html' ? (
+                <div
+                  className="bg-white shadow-lg overflow-hidden"
+                  style={{
+                    width: activeFormat.w / 2,
+                    height: activeFormat.h / 2,
+                    maxWidth: '100%',
+                  }}
+                >
+                  <iframe
+                    ref={htmlPreviewRef}
+                    title="Vista previa HTML"
+                    style={{
+                      width: activeFormat.w,
+                      height: activeFormat.h,
+                      transform: 'scale(0.5)',
+                      transformOrigin: 'top left',
+                      border: 0,
+                      display: 'block',
+                    }}
+                  />
                 </div>
+              ) : (
+                <canvas
+                  ref={canvasRef}
+                  className="bg-white shadow-lg max-w-full h-auto"
+                  style={{ width: activeFormat.w / 2, height: 'auto', maxHeight: '72vh' }}
+                />
               )}
             </div>
 
-            {imgState === 'error' && (
-              <p className="mt-3 text-xs text-amber-600">
-                No se pudo cargar la foto del producto; la placa usa un fondo de reserva.
+            {/* Canvas oculto usado para exportar en modo HTML */}
+            {mode === 'html' && <canvas ref={canvasRef} className="hidden" />}
+
+            {status && (
+              <p className={`mt-4 text-sm ${status.type === 'ok' ? 'text-emerald-600' : 'text-red-600'}`}>
+                {status.text}
               </p>
             )}
-
-            <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-              <Button
-                onClick={handleDownload}
-                disabled={busy}
-                className="inline-flex flex-1 items-center justify-center gap-2"
-              >
-                {busy ? <Loader2 size={18} className="animate-spin" /> : <Download size={18} />}
-                Descargar PNG
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={handleShare}
-                disabled={busy}
-                className="inline-flex flex-1 items-center justify-center gap-2"
-              >
-                <Share2 size={18} />
-                Compartir
-              </Button>
-            </div>
-
-            {status && <p className={`mt-3 text-sm ${statusClass}`}>{status.text}</p>}
-
-            <p className="mt-3 text-xs text-slate-400">
-              En el celular, “Compartir” abre WhatsApp, Instagram y otras apps. En escritorio,
-              si el navegador no comparte archivos, la imagen se copia al portapapeles o se
-              descarga.
-            </p>
           </div>
         </div>
-      )}
+      </div>
     </div>
   )
 }
