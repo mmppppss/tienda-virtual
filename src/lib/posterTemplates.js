@@ -406,14 +406,16 @@ function drawOferta(ctx, W, H, data) {
     )
   }
 
-  drawPricePill(ctx, W, priceY, data.price, {
-    bg: data.accent,
-    color: contrastText(data.accent),
-    font: `800 ${W * 0.062}px ${SANS}`,
-    minWidth: W * 0.36,
-    padX: W * 0.06,
-    h: W * 0.115,
-  })
+  if (data.showPrice) {
+    drawPricePill(ctx, W, priceY, data.price, {
+      bg: data.accent,
+      color: contrastText(data.accent),
+      font: `800 ${W * 0.062}px ${SANS}`,
+      minWidth: W * 0.36,
+      padX: W * 0.06,
+      h: W * 0.115,
+    })
+  }
 
   drawFooter(ctx, W, H, 'rgba(255, 255, 255, 0.62)', data.site)
 }
@@ -479,13 +481,15 @@ function drawMinimal(ctx, W, H, data) {
     )
   }
 
-  ctx.fillStyle = 'rgba(31, 41, 55, 0.25)'
-  ctx.fillRect(W / 2 - W * 0.05, H - H * 0.12, W * 0.1, Math.max(1, W * 0.0015))
+  if (data.showPrice) {
+    ctx.fillStyle = 'rgba(31, 41, 55, 0.25)'
+    ctx.fillRect(W / 2 - W * 0.05, H - H * 0.12, W * 0.1, Math.max(1, W * 0.0015))
 
-  ctx.fillStyle = data.accent
-  ctx.font = `700 ${W * 0.06}px ${SERIF}`
-  ctx.textAlign = 'center'
-  ctx.fillText(money(data.price), W / 2, H - H * 0.085)
+    ctx.fillStyle = data.accent
+    ctx.font = `700 ${W * 0.06}px ${SERIF}`
+    ctx.textAlign = 'center'
+    ctx.fillText(money(data.price), W / 2, H - H * 0.085)
+  }
 
   drawFooter(ctx, W, H, 'rgba(31, 41, 55, 0.55)', data.site, H * 0.055)
 }
@@ -588,14 +592,16 @@ function drawLiquidacion(ctx, W, H, data) {
     )
   }
 
-  drawPricePill(ctx, W, priceY, data.price, {
-    bg: ink,
-    color: data.accent,
-    font: `800 ${W * 0.062}px ${SANS}`,
-    minWidth: W * 0.36,
-    padX: W * 0.06,
-    h: W * 0.115,
-  })
+  if (data.showPrice) {
+    drawPricePill(ctx, W, priceY, data.price, {
+      bg: ink,
+      color: data.accent,
+      font: `800 ${W * 0.062}px ${SANS}`,
+      minWidth: W * 0.36,
+      padX: W * 0.06,
+      h: W * 0.115,
+    })
+  }
 
   drawFooter(ctx, W, H, hexToRgba(ink, 0.6), data.site)
 }
@@ -681,14 +687,16 @@ function drawNoche(ctx, W, H, data) {
     )
   }
 
-  drawPricePill(ctx, W, priceY, data.price, {
-    bg: data.accent,
-    color: contrastText(data.accent),
-    font: `800 ${W * 0.062}px ${SANS}`,
-    minWidth: W * 0.36,
-    padX: W * 0.06,
-    h: W * 0.115,
-  })
+  if (data.showPrice) {
+    drawPricePill(ctx, W, priceY, data.price, {
+      bg: data.accent,
+      color: contrastText(data.accent),
+      font: `800 ${W * 0.062}px ${SANS}`,
+      minWidth: W * 0.36,
+      padX: W * 0.06,
+      h: W * 0.115,
+    })
+  }
 
   drawFooter(ctx, W, H, 'rgba(226, 232, 240, 0.5)', data.site)
 }
@@ -730,6 +738,10 @@ export function renderPoster(canvas, options) {
     title: String(options.title || '').trim() || 'Producto destacado',
     subtitle: String(options.subtitle || '').trim(),
     price: options.price,
+    showPrice:
+      options.price !== '' &&
+      options.price !== null &&
+      options.price !== undefined,
     badge: String(options.badge || '').trim() || template.badge,
     brand: brandName.toUpperCase(),
     site,

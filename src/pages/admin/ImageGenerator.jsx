@@ -172,7 +172,8 @@ export function ImageGenerator() {
         img,
         title: templateData.title,
         subtitle: templateData.subtitle,
-        price: templateData.price,
+        // renderPoster espera el precio sin formatear (lo formatea internamente).
+        price: showPrice ? price : '',
         badge: templateData.badge,
         brand,
       })
@@ -186,7 +187,7 @@ export function ImageGenerator() {
     return () => {
       active = false
     }
-  }, [mode, templateId, formatId, img, templateData, brand, loading])
+  }, [mode, templateId, formatId, img, templateData, brand, loading, price, showPrice])
 
   // Render HTML preview in iframe
   useEffect(() => {
@@ -508,7 +509,7 @@ export function ImageGenerator() {
               <span className="text-xs text-slate-400 bg-slate-100 px-2 py-1 rounded-md">PNG</span>
             </div>
 
-            <div className="rounded-xl bg-slate-100 p-3 sm:p-5 flex justify-center overflow-auto">
+            <div className="rounded-xl bg-slate-100 p-3 sm:p-5 flex items-center justify-center overflow-auto">
               {mode === 'html' ? (
                 <div
                   className="bg-white shadow-lg overflow-hidden"
@@ -534,8 +535,13 @@ export function ImageGenerator() {
               ) : (
                 <canvas
                   ref={canvasRef}
-                  className="bg-white shadow-lg max-w-full h-auto"
-                  style={{ width: activeFormat.w / 2, height: 'auto', maxHeight: '72vh' }}
+                  className="bg-white shadow-lg"
+                  style={{
+                    width: 'auto',
+                    height: 'auto',
+                    maxWidth: '100%',
+                    maxHeight: '72vh',
+                  }}
                 />
               )}
             </div>
