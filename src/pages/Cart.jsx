@@ -62,9 +62,9 @@ export function Cart() {
             return (
               <div
                 key={item.id}
-                className="bg-white border border-slate-200 rounded-xl p-4 flex gap-4"
+                className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 flex gap-3 sm:gap-4"
               >
-                <div className="w-20 h-20 bg-slate-100 rounded-lg overflow-hidden flex-shrink-0">
+                <div className="w-20 h-20 sm:w-24 sm:h-24 bg-slate-100 rounded-lg overflow-hidden flex-shrink-0">
                   {item.imagen_url ? (
                     <img
                       src={item.imagen_url}
@@ -79,12 +79,21 @@ export function Cart() {
                 </div>
 
                 <div className="flex-1 min-w-0">
-                  <Link
-                    to={`/producto/${item.id}`}
-                    className="font-medium text-slate-800 truncate hover:text-primary block"
-                  >
-                    {item.nombre}
-                  </Link>
+                  <div className="flex items-start justify-between gap-2">
+                    <Link
+                      to={`/producto/${item.id}`}
+                      className="font-medium text-slate-800 hover:text-primary leading-snug line-clamp-2"
+                    >
+                      {item.nombre}
+                    </Link>
+                    <button
+                      onClick={() => removeItem(item.id)}
+                      className="text-slate-400 hover:text-error transition-colors flex-shrink-0 p-1 -mr-1 -mt-1"
+                      aria-label="Quitar del carrito"
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  </div>
 
                   <div className="mt-1 flex items-baseline gap-2 flex-wrap">
                     <p className="text-primary font-semibold">{formatPrice(finalPrice)}</p>
@@ -100,45 +109,38 @@ export function Cart() {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-3 mt-2">
-                    <button
-                      onClick={() => updateQuantity(item.id, item.cantidad - 1)}
-                      className="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center hover:bg-slate-50"
-                      aria-label="Quitar una unidad"
-                    >
-                      <Minus size={14} />
-                    </button>
-                    <span className="w-8 text-center font-medium">{item.cantidad}</span>
-                    <button
-                      onClick={() => updateQuantity(item.id, item.cantidad + 1)}
-                      disabled={atMax || noStock}
-                      className="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
-                      aria-label="Agregar una unidad"
-                      title={atMax ? 'No hay más stock disponible' : 'Agregar una unidad'}
-                    >
-                      <Plus size={14} />
-                    </button>
-                    <span className="text-xs text-slate-400">
-                      {noStock
-                        ? 'Sin stock'
-                        : atMax
-                          ? 'Máximo disponible'
-                          : `${stock} disponibles`}
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => updateQuantity(item.id, item.cantidad - 1)}
+                        className="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center hover:bg-slate-50"
+                        aria-label="Quitar una unidad"
+                      >
+                        <Minus size={14} />
+                      </button>
+                      <span className="w-8 text-center font-medium">{item.cantidad}</span>
+                      <button
+                        onClick={() => updateQuantity(item.id, item.cantidad + 1)}
+                        disabled={atMax || noStock}
+                        className="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                        aria-label="Agregar una unidad"
+                        title={atMax ? 'No hay más stock disponible' : 'Agregar una unidad'}
+                      >
+                        <Plus size={14} />
+                      </button>
+                      <span className="text-xs text-slate-400">
+                        {noStock
+                          ? 'Sin stock'
+                          : atMax
+                            ? 'Máximo disponible'
+                            : `${stock} disponibles`}
+                      </span>
+                    </div>
+
+                    <span className="font-semibold text-slate-800 ml-auto">
+                      {formatPrice(finalPrice * item.cantidad)}
                     </span>
                   </div>
-                </div>
-
-                <div className="flex flex-col items-end justify-between">
-                  <button
-                    onClick={() => removeItem(item.id)}
-                    className="text-slate-400 hover:text-error transition-colors"
-                    aria-label="Quitar del carrito"
-                  >
-                    <Trash2 size={18} />
-                  </button>
-                  <span className="font-semibold text-slate-800">
-                    {formatPrice(finalPrice * item.cantidad)}
-                  </span>
                 </div>
               </div>
             )

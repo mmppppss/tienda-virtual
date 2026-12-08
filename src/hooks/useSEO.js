@@ -2,7 +2,8 @@ import { useEffect } from 'react'
 import { descuentoPorcentaje, precioFinal, stockDisponible } from '../lib/pricing'
 
 export const SITE_URL = 'https://mpps.qzz.io/tienda-virtual'
-export const DEFAULT_SEO_IMAGE = `${SITE_URL}/productos/01.jpeg`
+export const DEFAULT_SEO_IMAGE =
+  'https://nzzvsorqohguxrwsxwks.supabase.co/storage/v1/object/public/productos/migrados/01.jpeg'
 
 export function absoluteUrl(path = '/') {
   if (/^https?:\/\//i.test(path)) return path

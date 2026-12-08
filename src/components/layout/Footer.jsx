@@ -14,6 +14,17 @@ export function Footer() {
             derechos reservados.
           </p>
           <p className="mt-1">Precios en BS (Bolivianos)</p>
+          <p className="mt-3 text-slate-400">
+            Hecho por{' '}
+            <a
+              href="https://softproject.qzz.io/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-slate-500 hover:text-primary underline underline-offset-2"
+            >
+              SoftProject
+            </a>
+          </p>
         </div>
       </div>
     </footer>
