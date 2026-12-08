@@ -11,6 +11,18 @@
     <priority>0.9</priority>
   </url>
   <url>
+    <loc>https://mpps.qzz.io/tienda-virtual/producto/281dda5d-8495-4f00-a350-6cbe52ac23c3</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://mpps.qzz.io/tienda-virtual/producto/e9b434e4-8eb8-4e77-af3c-8b6258803cd1</loc>
+    <lastmod>2026-12-08</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://mpps.qzz.io/tienda-virtual/producto/6a5a97d2-48fb-4e46-a0ab-c669f41ea3d8</loc>
     <lastmod>2026-12-08</lastmod>
     <changefreq>weekly</changefreq>
@@ -233,12 +245,6 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://mpps.qzz.io/tienda-virtual/producto/281dda5d-8495-4f00-a350-6cbe52ac23c3</loc>
-    <lastmod>2026-12-08</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
     <loc>https://mpps.qzz.io/tienda-virtual/producto/248a59b7-dc2e-4a1b-9bf7-a90859703dea</loc>
     <lastmod>2026-12-08</lastmod>
     <changefreq>weekly</changefreq>
@@ -264,12 +270,6 @@
   </url>
   <url>
     <loc>https://mpps.qzz.io/tienda-virtual/producto/9bae2462-af8e-4d29-88ef-7f9822b05d6a</loc>
-    <lastmod>2026-12-08</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://mpps.qzz.io/tienda-virtual/producto/e9b434e4-8eb8-4e77-af3c-8b6258803cd1</loc>
     <lastmod>2026-12-08</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
